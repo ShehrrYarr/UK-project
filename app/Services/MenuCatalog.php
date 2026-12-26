@@ -15,7 +15,6 @@ use App\Models\ServiceFee;
 use App\Models\Shop;
 use App\Models\TaxRate;
 use App\Support\Decimal;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Everything a till needs to sell, as plain data. Money is whole pence and percentages
@@ -48,7 +47,7 @@ class MenuCatalog
     }
 
     /** @return array<string, mixed> */
-    private function build(Shop $shop): array
+    public function build(Shop $shop): array
     {
         $rates = TaxRate::availableTo($shop)->get();
         // The shop's own default wins over the brand's.
@@ -74,7 +73,7 @@ class MenuCatalog
                     'type' => $item->type,
                     'name' => $item->name,
                     'description' => $item->description,
-                    'image' => $item->image_path ? Storage::disk('public')->url($item->image_path) : null,
+                    'image' => $item->image_path ? asset('storage/'.$item->image_path) : null,
                     'eat_in' => Decimal::toPence($item->price_eat_in),
                     'takeaway' => Decimal::toPence($item->price_takeaway),
                     'rate' => $rate ? $this->hundredths($rate->rate) : 0,

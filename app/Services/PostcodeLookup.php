@@ -51,4 +51,22 @@ class PostcodeLookup
 
         return $found;
     }
+
+    /**
+     * The postcode nearest to a place, for customers who share their location.
+     *
+     * @throws PostcodeLookupFailed
+     */
+    public function nearest(float $lat, float $lng): ?string
+    {
+        try {
+            // Three decimals is about 100 metres: enough to suggest a postcode without sending the exact spot.
+            $response = Http::timeout(5)->connectTimeout(3)->acceptJson()->get(rtrim(config('services.postcodes.url'), '/').'/postcodes',
+                ['lat' => round($lat, 3), 'lon' => round($lng, 3), 'limit' => 1, 'radius' => 1000]);
+        } catch (ConnectionException $e) {
+            throw new PostcodeLookupFailed('The postcode service could not be reached.', previous: $e);
+        }
+
+        return Postcode::normalise($response->json('result.0.postcode'));
+    }
 }

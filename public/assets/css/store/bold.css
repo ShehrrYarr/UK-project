@@ -1,0 +1,25 @@
+/* Bold Street: poster type, solid colour, square corners. */
+@font-face { font-family: Anton; src: url(../../fonts/store/anton.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Barlow; src: url(../../fonts/store/barlow-500.woff2) format("woff2"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: Barlow; src: url(../../fonts/store/barlow-700.woff2) format("woff2"); font-weight: 600 700; font-display: swap; }
+:root { --head: Anton, Impact, sans-serif; --head-weight: 400; --head-case: uppercase; --body: Barlow, sans-serif; --radius: 0px; --text: #111; --line: #111; --muted: #4c4c4c; }
+body { font-size: 1.06rem; font-weight: 500; }
+.site-header { background: #111; color: #fff; border: 0; } .site-header :focus-visible { outline-color: #fff; } .logo { font-size: 1.7rem; } .basket-count { background: #fff; color: #111; }
+.hero { background: var(--brand); color: var(--on-brand); padding: clamp(1.75rem, 4vw, 3rem) 0 0; overflow: hidden; }
+.hero h1 { font-size: clamp(3.4rem, 12.6vw, 11rem); line-height: .94; }
+.hero-row { display: grid; gap: 1.5rem; margin-top: 1.5rem; } .hero-order { display: grid; gap: 1.1rem; align-content: start; font-size: 1.2rem; font-weight: 600; padding-bottom: 1.5rem; }
+.hero-row > img { width: 100%; height: clamp(15rem, 34vw, 26rem); object-fit: cover; object-position: 50% 70%; }
+.hero .finder input { background: #fff; color: #111; border: 3px solid #111; } .hero .btn { background: #111; color: #fff; } .hero .form-error { color: inherit; text-decoration: underline; }
+.offers { display: grid; gap: 1rem; margin-top: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); } .offer { background: var(--accent); color: var(--on-accent); padding: 1.4rem 1.5rem; } .offer h3 { font-size: 1.9rem; margin-bottom: .35rem; } .code b { border: 2px dashed; padding: .1rem .5rem; margin-left: .2rem; }
+.hits, .about, .reviews, .shops { padding-top: var(--section); } .hits h2, .reviews h2, .shops h2, .about h2 { font-size: clamp(2.4rem, 7vw, 5rem); margin-bottom: 1.5rem; }
+.hits-grid { display: grid; gap: 1rem; margin-bottom: 1.5rem; grid-template-columns: repeat(2, 1fr); }
+.dish-card { display: grid; grid-template-rows: auto 1fr; background: #f1f1ee; position: relative; align-content: start; } .card-photo { width: 100%; aspect-ratio: 1; object-fit: cover; } .card-text { padding: .9rem 1rem 1.1rem; display: grid; gap: .3rem; align-content: start; } .card-name { font: 400 1.35rem/1.1 var(--head); text-transform: uppercase; } .card-about { font-size: .96rem; color: var(--muted); }
+.card-price { position: absolute; right: 0; top: 0; background: var(--brand); color: var(--on-brand); font: 400 1.3rem/1 var(--head); padding: .55rem .7rem; } .dish-card:not(:disabled):hover { background: #111; color: #fff; } .dish-card:not(:disabled):hover .card-about { color: #ddd; }
+.about { display: grid; gap: 1.5rem; } .about img { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+.reviews ul, .shops ul { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); } .reviews li { background: #111; color: #fff; padding: 1.5rem; display: grid; gap: .6rem; } .reviews blockquote { margin: 0; font-size: 1.15rem; } .stars { color: var(--brand); }
+.shops li { border-top: 6px solid #111; padding-top: 1rem; } .shops h3 { font-size: 1.7rem; margin-bottom: .4rem; } .shop-link { display: inline-block; margin-top: .6rem; font-weight: 700; }
+.site-footer { background: #111; color: #fff; border: 0; } .allergy-note { color: #c9c9c9; }
+.tabs { background: var(--brand); color: var(--on-brand); } .tabs button { font: 400 1.15rem/1 var(--head); text-transform: uppercase; } .tabs [aria-current=true] { background: #111; color: #fff; }
+.menu-block { padding-top: 2.75rem; } .menu-block h2 { font-size: clamp(2.6rem, 8vw, 5.5rem); margin-bottom: 1.1rem; } .menu-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 30rem) { .menu-grid, .hits-grid { gap: .6rem; } .card-about { display: none; } .card-name { font-size: 1.1rem; } }
+@media (min-width: 52rem) { .hero-row { grid-template-columns: 5fr 7fr; align-items: end; } .hero-order { padding-bottom: 3rem; } .menu-grid { grid-template-columns: repeat(3, 1fr); } .hits-grid { grid-template-columns: repeat(4, 1fr); } .hits-grid .dish-card { grid-template-rows: 1fr auto; } .hits-grid .card-photo { height: 100%; aspect-ratio: auto; min-height: 13rem; } .hits-grid .dish-card:first-child { grid-column: span 2; grid-row: span 2; } .hits-grid .dish-card:first-child .card-photo { height: 100%; aspect-ratio: auto; } .hits-grid .dish-card:first-child { grid-template-rows: 1fr auto; } .hits-grid .dish-card:first-child .card-name { font-size: 2.4rem; } .about { grid-template-columns: 1fr 1fr; align-items: center; gap: 3rem; } }

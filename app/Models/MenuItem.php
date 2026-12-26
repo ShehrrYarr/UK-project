@@ -17,6 +17,9 @@ class MenuItem extends ShopModel
         return [
             'price_eat_in' => 'decimal:2',
             'price_takeaway' => 'decimal:2',
+            'price_online' => 'decimal:2',
+            'is_online' => 'boolean',
+            'is_featured' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

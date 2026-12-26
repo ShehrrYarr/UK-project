@@ -90,6 +90,7 @@ class Navigation
                 ['Shops', 'ri-store-2-line', route('tenant.shops')],
                 ['Staff', 'ri-team-line', route('tenant.staff')],
                 ['Taxes and fees', 'ri-percent-line', route('tenant.taxes')],
+                ['Settings', 'ri-settings-3-line', route('tenant.settings')],
             ],
             'Open a shop' => $shops,
         ];

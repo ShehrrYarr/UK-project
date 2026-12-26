@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
@@ -33,7 +34,18 @@ Route::prefix('god')->name('god.')->group(function () {
 // ---- Tenants: /{tenant_slug}/... ----
 Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     Volt::route('login', 'tenant.login')->name('tenant.login');
-    Route::get('/', fn () => redirect()->route('tenant.login'))->name('store.home');
+
+    // Customers. The brand's address opens its storefront.
+    Route::controller(StoreController::class)->name('store.')->group(function () {
+        Route::get('/', 'front')->name('home');
+        Route::get('menu/{shop?}', 'menu')->name('menu')->whereNumber('shop');
+        Route::get('info/{page}', 'legal')->name('legal')->whereIn('page', ['privacy', 'terms']);
+        Route::middleware('throttle:40,1')->group(function () {
+            Route::post('shops-near', 'near')->name('near');
+            Route::post('choose-shop-online', 'choose')->name('choose');
+        });
+        Route::get('store-preview/{page?}', 'preview')->name('preview')->whereIn('page', ['front', 'menu'])->middleware('tenant.access:super_admin');
+    });
 
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
         Route::get('home', [SessionController::class, 'tenantHome'])->name('home');
@@ -42,7 +54,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     });
 
     Route::middleware('tenant.access:super_admin')->name('tenant.')->group(function () {
-        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports'] as $page) {
+        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports', 'settings'] as $page) {
             Volt::route($page, "tenant.{$page}")->name($page);
         }
         Volt::route('purchases/{purchase}', 'tenant.purchase-form')->name('purchase')->where('purchase', 'new|[0-9]+');

@@ -5,11 +5,13 @@ namespace Database\Seeders;
 use App\Enums\UserRole;
 use App\Models\DeliveryArea;
 use App\Models\MenuItem;
+use App\Models\PromoCode;
 use App\Models\Shop;
 use App\Models\ShopHours;
 use App\Models\Storefront;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\LoyaltyRules;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
@@ -50,6 +52,12 @@ class DemoStorefrontSeeder extends Seeder
         $this->shop('MAN', 53.480014, -2.234562, 'postcode');
 
         $this->driver('Leo Grant', 'camden.driver@burgercraft.co.uk', 'CAM');
+
+        PromoCode::firstOrCreate(['code' => 'WELCOME10'], ['type' => 'percent', 'value' => '10', 'min_spend' => '10', 'for_whom' => 'first']);
+        $context = app(TenantContext::class);
+        if ($context->tenant()->loyalty === null) {
+            $context->tenant()->update(['loyalty' => ['enabled' => true] + LoyaltyRules::DEFAULTS]);
+        }
 
         $storefront = Storefront::current();
         if (! $storefront->published_at) {

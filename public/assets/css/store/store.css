@@ -79,7 +79,8 @@ a { color: inherit; } [x-cloak] { display: none !important; }
 .dish-card { width: 100%; } .dish-card:disabled { cursor: not-allowed; } .dish-card:disabled img { filter: grayscale(1); opacity: .6; } .sold { color: var(--bad); font-weight: 700; } .search { position: relative; }
 .no-photo { display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 16%, var(--surface)); color: color-mix(in srgb, var(--text) 45%, transparent); font-size: 2rem; }
 .stars { color: var(--accent); letter-spacing: .1em; }
-@media (max-width: 40rem) { .where-shop { display: none; } .logo { flex: none; } .site-nav { display: none; } .basket-button { margin-left: auto; } .header-row { gap: .75rem; } .where { font-size: .86rem; } }
+/* On phones the chosen shop has its own line above the logo, which scrolls away. */
+@media (max-width: 40rem) { .site-header { top: -2.75rem; } .header-row { flex-wrap: wrap; gap: 0 .75rem; } .where { order: -1; flex: 0 0 100%; font-size: .86rem; } .logo { min-height: 4.25rem; display: flex; align-items: center; } .site-nav { display: none; } .basket-button { margin-left: auto; } }
 @media (min-width: 48rem) { .footer-row { grid-template-columns: 1fr auto auto; align-items: start; } .allergy-note { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -98,3 +99,15 @@ a { color: inherit; } [x-cloak] { display: none !important; }
 @media (min-width: 40rem) { .field-row { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 60rem) { .checkout, .track { grid-template-columns: minmax(0, 1fr) 23rem; } .checkout-summary { position: sticky; top: 5.5rem; } }
 @media (max-width: 30rem) { .track-steps li { font-size: .76rem; } }
+
+/* Customer accounts, money off and reviews */
+.account-button { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; font-size: 1.4rem; color: inherit; text-decoration: none; flex: none; }
+.account-card { width: min(100% - 2rem, 30rem); padding-block: clamp(1.5rem, 5vw, 3.5rem) 0; display: grid; gap: 1.25rem; } .account-card h1 { font-size: clamp(2rem, 6vw, 2.8rem); }
+.check { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; } .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); flex: none; }
+.good-news { color: var(--good); font-weight: 600; } .link { text-decoration: underline; text-underline-offset: .2em; min-height: 2.75rem; } .panel > .btn { justify-self: start; } .panel > .btn.wide { justify-self: stretch; }
+.past-order { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); } .past-order > :first-child { min-width: 0; } .past-actions { display: grid; gap: .5rem; justify-items: center; flex: none; }
+.points { font: var(--head-weight) clamp(2.5rem, 8vw, 3.5rem)/1 var(--head); } .panel summary { cursor: pointer; font-weight: 600; } details.panel[open] summary { margin-bottom: 1rem; } details.panel { display: block; }
+.promo-row { display: flex; gap: .5rem; } .promo-row input { text-transform: uppercase; } .promo-row .btn { flex: none; } .account-hint { font-weight: 500; }
+.rate { display: flex; flex-direction: row-reverse; justify-content: flex-end; border: 0; margin: 0; padding: 0; } .rate input { position: absolute; opacity: 0; width: 1px; height: 1px; } .rate label { font-size: 2.1rem; line-height: 1; padding: .2rem .35rem .2rem 0; cursor: pointer; color: color-mix(in srgb, var(--text) 25%, transparent); }
+.rate label:hover, .rate label:hover ~ label, .rate input:checked ~ label { color: #e8a100; } .rate input:focus-visible + label { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 3px; }
+@media (max-width: 40rem) { .site-header .account-button { margin-left: auto; width: 2.4rem; } .site-header .account-button + .basket-button { margin-left: 0; } .past-order { align-items: flex-start; } }

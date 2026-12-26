@@ -2,12 +2,14 @@
 
 namespace App\Support;
 
+use App\Models\Review;
 use App\Models\Shop;
 use App\Models\Storefront;
 use App\Models\Tenant;
 use App\Services\OnlineMenu;
 use App\Services\ShopFinder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /** Everything a storefront view needs. Empty settings fall back to the template's own text, colours and photos. */
 class StorePage
@@ -28,6 +30,8 @@ class StorePage
 
     /** @var Collection<int, array<string, mixed>> */
     public readonly Collection $shops;
+
+    private ?Collection $reviews = null;
 
     public function __construct(
         public readonly Tenant $tenant,
@@ -105,10 +109,18 @@ class StorePage
         return collect($this->menu['categories'] ?? [])->map(fn (array $category) => $category + ['items' => $items[$category['id']] ?? collect()]);
     }
 
-    /** Reviews the brand chose to show. */
+    /** @return Collection<int, Review> reviews the brand chose to show */
     public function reviews(): Collection
     {
-        return collect();
+        return $this->reviews ??= Review::with('shop')->where('is_shown', true)->latest()->limit(6)->get();
+    }
+
+    /** Every review counts here, shown or not, so the choice above cannot mislead anyone. */
+    public function reviewSummary(): string
+    {
+        $all = Review::selectRaw('count(*) as total, avg(rating) as average')->toBase()->first();
+
+        return "Chosen by {$this->tenant->name} from {$all->total} ".Str::plural('review', $all->total).'. The average of all of them is '.number_format((float) $all->average, 1).' out of 5.';
     }
 
     /** @return array<string, string> */
@@ -125,6 +137,7 @@ class StorePage
         return [
             'brand' => $this->tenant->slug, 'preview' => $this->preview, 'shop' => $shop, 'shops' => $this->shops, 'menu' => $this->menu,
             'service' => $this->visit->service(), 'postcode' => $this->visit->postcode(), 'quote' => $this->visit->quote(), 'csrf' => csrf_token(),
+            'refill' => $this->preview ? null : session()->pull('store-refill'), // an old order going back in the basket
             'map' => ['tiles' => config('services.map.tiles'), 'attribution' => config('services.map.attribution'), 'files' => asset('assets/libs/leaflet')],
             'urls' => ['near' => route('store.near'), 'choose' => route('store.choose'), 'menu' => route('store.menu'), 'checkout' => $this->preview ? '#' : route('store.checkout')],
         ];

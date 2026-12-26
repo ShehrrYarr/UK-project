@@ -15,5 +15,8 @@ abstract class TestCase extends BaseTestCase
         }
 
         parent::setUp();
+
+        // Midday in the UK, so "25 minutes ago" is never yesterday's business.
+        $this->travelTo(now('Europe/London')->setTime(12, 0)->utc());
     }
 }

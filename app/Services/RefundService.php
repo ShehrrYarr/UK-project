@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 
 class RefundService
 {
-    public function __construct(private InventoryService $inventory, private ShiftService $shifts, private GatewayFactory $gateways) {}
+    public function __construct(private InventoryService $inventory, private ShiftService $shifts, private GatewayFactory $gateways, private LoyaltyService $loyalty) {}
 
     /**
      * Refunds whole units of order lines. Service fees go back only once everything is refunded.
@@ -83,6 +83,7 @@ class RefundService
             if ($online) {
                 $this->refundOnline($online, $amount, $everything);
             }
+            $this->loyalty->sync($order); // a second partial refund changes no column that an observer would notice
 
             return $refund;
         }, attempts: 3);

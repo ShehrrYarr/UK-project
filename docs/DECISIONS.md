@@ -131,3 +131,15 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - **A lost answer from Uber** is safe to retry: the same booking key is sent again, so a second courier is never booked.
 - **Emails** go to every online customer when an order is sent, confirmed, ready to collect, on its way or cancelled, once per stage. They are sent after the page has loaded, so no queue worker is needed. `MAIL_*` must be set on the live server.
 - **Texts** go out for confirmed, ready, on its way and cancelled, only if the brand connected its own Twilio account.
+
+## Customer accounts and rewards (Phase 12)
+
+- **Accounts are optional and belong to one brand.** They use their own login guard, so a customer can never reach a staff page, and the same email can have an account with two brands.
+- **Password reset links** work once, for an hour, and are only sent by email. A new password logs out every other device.
+- **Deleting an account** removes the login, addresses and points. Order records stay, without the link to the account, because the shop must keep its sales records.
+- **Promo codes** are percentage or fixed, with a minimum order, last day, total uses, and "once per customer" or "first order only". Customers are recognised by account, email address or phone number. Orders that were rejected, cancelled or never paid do not count as a use.
+- **Promo code and points can be combined.** At least £1 of food always stays to be paid. The delivery minimum looks at the basket before discounts. The till's own discounts are separate.
+- **Points** are earned per whole £1 of food paid online (not delivery or tips), once the order is handed over and paid. Refunds take them back in proportion. Points spent on an order that does not go ahead are returned with a fresh expiry date. The rate that counts is the one shown when the customer ordered.
+- **Reviews** can only be left on a completed online order, once, within 30 days. The brand chooses which appear. The storefront always states the total number and the average of all reviews, so the choice cannot mislead (Digital Markets, Competition and Consumers Act 2024).
+- **Driver tips** appear on the shift report and the Reports page per driver, for deliveries by the shop's own drivers. They are never part of sales, VAT or the cash drawer. Tips on courier deliveries go to the courier company.
+- **Tests run at midday UK time** (`tests/TestCase.php`), because sales "25 minutes ago" belong to the previous business day just after midnight.

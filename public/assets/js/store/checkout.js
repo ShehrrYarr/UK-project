@@ -4,6 +4,7 @@
   window.usfmsCheckout = true;
   const DETAILS = 'usfms-details'; // kept for this browser tab only, because they are personal
   const read = (key) => { try { return JSON.parse(sessionStorage.getItem(key)) || {}; } catch { return {}; } };
+  const pickAddress = (address) => (address ? { address_line1: address.address_line1, address_line2: address.address_line2 || '', town: address.town, delivery_notes: address.delivery_notes || '' } : {});
   let stripeScript;
   const loadStripe = () => stripeScript ??= new Promise((resolve, reject) => {
     document.head.append(Object.assign(document.createElement('script'), {
@@ -13,7 +14,18 @@
 
   document.addEventListener('alpine:init', () => {
     Alpine.data('checkout', (config) => ({
-      form: { name: '', phone: '', email: '', address_line1: '', address_line2: '', town: '', delivery_notes: '', notes: '', ...read(DETAILS) },
+      config,
+      // Kept apart per login, so one person's details never appear for the next.
+      detailsKey: `${DETAILS}:${config.customer?.id ?? 'guest'}`,
+      form: {
+        name: config.customer?.name ?? '', phone: config.customer?.phone ?? '', email: config.customer?.email ?? '', address_line1: '', address_line2: '', town: '', delivery_notes: '', notes: '',
+        ...pickAddress(config.addresses[0]), ...read(`${DETAILS}:${config.customer?.id ?? 'guest'}`),
+      },
+      addresses: config.addresses,
+      promo: null,
+      promoCode: '',
+      promoBusy: false,
+      usePoints: false,
       errors: {},
       payment: config.gateway ? 'card' : 'in_person',
       tip: 0,
@@ -24,7 +36,9 @@
       cardReady: false,
 
       init() {
-        this.$watch('form', (form) => sessionStorage.setItem(DETAILS, JSON.stringify(form)));
+        this.$watch('form', (form) => sessionStorage.setItem(this.detailsKey, JSON.stringify(form)));
+        this.$watch('promo', () => this.updateAmount());
+        this.$watch('usePoints', () => this.updateAmount());
         if (config.gateway === 'stripe' && this.cart.length) this.mountCard();
         this.$watch('payment', () => this.updateAmount());
         this.$watch('tip', () => this.updateAmount());
@@ -46,6 +60,46 @@
         this.cardElement.on('ready', () => { this.cardReady = true; });
         this.cardElement.mount(this.$refs.card);
       },
+      useAddress(address) { Object.assign(this.form, pickAddress(address)); this.errors = {}; },
+
+      // ---- Money off. The same sum as OnlineOrderService::discount(). ----
+      subtotal() { return this.cart.length ? window.usfmsPricing.price(this.menu, this.order()).subtotal : 0; },
+      promoShort() { return this.promo ? Math.max(0, this.promo.min_spend - this.subtotal()) : 0; },
+      promoOff() {
+        if (!this.promo || this.promoShort()) return 0;
+        const subtotal = this.subtotal();
+        const pence = this.promo.type === 'percent' ? Math.floor((2 * subtotal * this.promo.value + 10000) / 20000) : this.promo.value;
+        return Math.min(Math.max(0, subtotal - config.keep), pence);
+      },
+      pointsToUse() {
+        if (!config.points?.balance) return 0;
+        const { balance, step, pence } = config.points;
+        return Math.min(Math.floor(balance / step), Math.floor((Math.max(0, this.subtotal() - config.keep) - this.promoOff()) / pence)) * step;
+      },
+      off() {
+        const points = this.usePoints ? this.pointsToUse() : 0;
+        const promo = this.promo && !this.promoShort();
+        return {
+          points, promo: promo ? this.promo.code : null, name: [promo && this.promo.code, points && `${points} points`].filter(Boolean).join(' and '),
+          pence: this.promoOff() + (points ? points / config.points.step * config.points.pence : 0),
+        };
+      },
+      totals() {
+        if (!this.cart.length) return { lines: [], subtotal: 0, fees: [], total: 0 };
+        const { pence, name, promo, points } = this.off();
+        const menu = { ...this.menu, discounts: [{ id: 'online', name, type: 'fixed', value: pence }] };
+        const priced = window.usfmsPricing.price(menu, { ...this.order(), discount_id: promo || points ? 'online' : null });
+        return { ...priced, total: priced.total + (this.quote?.fee || 0) };
+      },
+      earns() { return config.points && this.cart.length ? Math.floor((this.totals().total - (this.quote?.fee || 0)) / 100) * config.points.per_pound : 0; },
+      async applyPromo() {
+        if (!this.promoCode.trim() || this.promoBusy) return;
+        this.promoBusy = true;
+        delete this.errors.promo;
+        try { this.promo = await window.usfmsStore.post(config.promo_url, { code: this.promoCode }, this.csrf); } catch (error) { this.errors.promo = error.message; }
+        this.promoBusy = false;
+      },
+
       amount() { return Math.max(30, this.totals().total + this.tipDue()); },
       updateAmount() { if (this.elements && this.cart.length) Alpine.raw(this.elements).update({ amount: this.amount() }); },
 
@@ -71,6 +125,7 @@
         this.errors = Object.fromEntries(Object.entries(error.errors || {}).map(([key, messages]) => [key, messages[0]]));
         const first = Object.keys(this.errors).map((key) => this.$root.querySelector(`[name="${key}"]`)).find(Boolean);
         this.problem = first ? 'Please check the marked fields.' : error.message;
+        if (error.reason === 'promo') { this.promo = null; this.errors.promo = error.message; }
         this.stale = ['menu_changed', 'shop_changed', 'below_minimum', 'closed', 'delivery', 'already_sent'].includes(error.reason);
         await this.$nextTick();
         (first || this.$refs.problem)?.focus();
@@ -92,7 +147,7 @@
         const { delivery_notes, address_line1, address_line2, town, ...details } = this.form;
         const body = {
           shop_id: config.shop_id, service: config.service, payment: this.payment, total: this.totals().total, tip: this.tipDue(),
-          items: this.order().items, ...details, ...(config.service === 'delivery' ? { address_line1, address_line2, town, delivery_notes } : {}),
+          promo: this.off().promo, points: this.off().points, items: this.order().items, ...details, ...(config.service === 'delivery' ? { address_line1, address_line2, town, delivery_notes } : {}),
         };
         // Pressing the button again after a lost answer must not order twice, but a changed order is a new one.
         const same = JSON.stringify(body);

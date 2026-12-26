@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
@@ -50,14 +51,36 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
 
     Route::controller(StoreCheckoutController::class)->group(function () {
         Route::get('checkout', 'page')->name('store.checkout');
+        Route::post('checkout/promo', 'promo')->name('store.checkout.promo')->middleware('throttle:15,1');
         Route::post('checkout', 'place')->name('store.checkout.place')->middleware('throttle:30,1');
         Route::middleware('throttle:60,1')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
             Route::get('order/{token}', 'track')->name('store.order');
             Route::get('order/{token}/status', 'status')->name('store.order.status');
+            Route::post('order/{token}/review', 'review')->name('store.order.review');
             Route::post('order/{token}/test-payment', 'simulatePayment')->name('store.order.simulate');
         });
         Route::post('stripe/webhook', 'stripeWebhook')->name('store.stripe.webhook');
         Route::post('uber/webhook', 'uberWebhook')->name('store.uber.webhook');
+    });
+
+    Route::prefix('account')->controller(StoreAccountController::class)->name('store.')->group(function () {
+        Route::get('/', 'show')->name('account');
+        foreach (['login', 'register', 'forgot'] as $form) {
+            Route::get($form, 'form')->name($form)->defaults('form', $form);
+        }
+        Route::get('reset/{token}', 'resetForm')->name('reset')->where('token', '[0-9a-f-]{70,120}');
+        Route::middleware('throttle:20,1')->group(function () {
+            Route::post('login', 'login');
+            Route::post('register', 'register');
+            Route::post('reset/{token}', 'reset')->where('token', '[0-9a-f-]{70,120}');
+            Route::post('details', 'update')->name('account.update');
+            Route::post('password', 'updatePassword')->name('account.password');
+            Route::post('delete', 'delete')->name('account.delete');
+            Route::post('orders/{token}/again', 'again')->name('account.again')->where('token', '[A-Za-z0-9]{40}');
+            Route::post('addresses/{address}/delete', 'deleteAddress')->name('account.address.delete')->whereNumber('address');
+        });
+        Route::post('forgot', 'sendReset')->middleware('throttle:5,1');
+        Route::post('logout', 'logout')->name('logout');
     });
 
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
@@ -67,7 +90,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     });
 
     Route::middleware('tenant.access:super_admin')->name('tenant.')->group(function () {
-        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports', 'settings'] as $page) {
+        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports', 'settings', 'promo-codes', 'loyalty', 'reviews'] as $page) {
             Volt::route($page, "tenant.{$page}")->name($page);
         }
         Volt::route('purchases/{purchase}', 'tenant.purchase-form')->name('purchase')->where('purchase', 'new|[0-9]+');

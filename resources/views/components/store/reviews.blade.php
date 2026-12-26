@@ -8,5 +8,6 @@
                     @if ($review->comment) <blockquote>{{ $review->comment }}</blockquote> @endif <p class="by">{{ $review->name }}, {{ $review->shop->name }}</p></li>
             @endforeach
         </ul>
+        <p class="hint">{{ $s->reviewSummary() }}</p>
     </section>
 @endif

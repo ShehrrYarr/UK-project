@@ -8,6 +8,7 @@
                 <p>{{ $s->tenant->name }} is responsible for the personal details you give us on this site.</p>
                 <h2>What we use</h2>
                 <p>To make and deliver your order we use your name, phone number, email address and, for deliveries, your address. We share them only with the people who need them to complete the order: the shop, its driver or courier, and our card payment and message providers.</p>
+                <p>If you create an account, we also keep your login, saved addresses and loyalty points until you delete it. A review you send may be shown on this site with your first name and the first letter of your surname.</p>
                 <h2>Card payments</h2>
                 <p>Your card details go straight to Stripe. We never see or store them.</p>
                 <h2>Your location</h2>
@@ -15,7 +16,7 @@
                 <h2>Cookies</h2>
                 <p>We only use cookies and browser storage that the site needs to remember your shop, your basket and your login. We do not track you.</p>
                 <h2>How long we keep it</h2>
-                <p>We keep order and VAT records for six years because UK tax law asks for it. You can ask us to delete your account at any time.</p>
+                <p>We keep order and VAT records for six years because UK tax law asks for it. You can delete your account yourself at any time.</p>
                 <h2>Your rights</h2>
                 <p>You can ask to see, correct or delete your details{{ $s->tenant->email ? " by writing to {$s->tenant->email}" : ' by contacting us' }}. If you are unhappy with our answer you can complain to the Information Commissioner's Office at ico.org.uk.</p>
             @endif

@@ -36,6 +36,7 @@ new #[Title('Reports')] class extends Component
             'vat' => $reports->vatByRate($from, $to, $shopId),
             'byShop' => $reports->byShop($from, $to),
             'payments' => $reports->payments($from, $to, $shopId),
+            'tips' => $reports->tipsByDay($from, $to, $shopId),
             'top' => $reports->topItems($from, $to, $shopId),
             'purchases' => $reports->purchasesBySupplier($from, $to),
             'wastage' => $reports->movementValue(StockMovementType::Wastage, $from, $to, $shopId),
@@ -80,6 +81,10 @@ new #[Title('Reports')] class extends Component
             <x-ui.table title="Payments" :rows="$payments" empty="No payments.">
                 <x-slot:head><th>Method</th><th class="text-end">Payments</th><th class="text-end">Total</th></x-slot:head>
                 @foreach ($payments as $row) <tr><td>{{ ucfirst($row->method) }}</td><td class="text-end">{{ $row->count }}</td><td class="text-end">{{ money($row->total) }}</td></tr> @endforeach
+            </x-ui.table>
+            <x-ui.table title="Driver tips paid online" :rows="$tips" empty="No tips.">
+                <x-slot:head><th>Driver</th><th class="text-end">Deliveries</th><th class="text-end">Tips</th></x-slot:head>
+                @foreach ($tips as $row) <tr><td>{{ $row->name }}</td><td class="text-end">{{ $row->orders }}</td><td class="text-end">{{ money($row->total) }}</td></tr> @endforeach
             </x-ui.table>
             <x-ui.table title="Best sellers" :rows="$top" empty="No sales.">
                 <x-slot:head><th>Item</th><th class="text-end">Sold</th><th class="text-end">Sales</th></x-slot:head>

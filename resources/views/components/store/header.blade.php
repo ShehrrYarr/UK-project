@@ -14,6 +14,7 @@
         <nav class="site-nav" aria-label="Main">
             <a href="{{ $s->link('menu') }}" wire:navigate wire:current="current">Menu</a>
         </nav>
+        <a class="account-button" href="{{ $s->preview ? '#' : route('store.account') }}" aria-label="Your account"><i class="ri-user-3-line" aria-hidden="true"></i></a>
         <button type="button" class="basket-button" x-on:click="shop ? toggleBasket(true) : findShop()" aria-label="Basket">
             <i class="ri-shopping-bag-3-line" aria-hidden="true"></i><span class="basket-count" x-show="count()" x-text="count()" x-cloak></span>
         </button>

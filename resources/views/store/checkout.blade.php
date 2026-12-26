@@ -4,6 +4,10 @@
         <form class="checkout-form" x-on:submit.prevent="send()" x-show="cart.length" novalidate>
             <h1>Checkout</h1>
 
+            @unless ($customer)
+                <p class="account-hint"><a href="{{ route('store.login', ['next' => 'checkout']) }}">Log in</a> or <a href="{{ route('store.register', ['next' => 'checkout']) }}">create an account</a><template x-if="earns()"><span x-text="` and earn ${earns()} ${earns() === 1 ? 'point' : 'points'} with this order`"></span></template>. You can also order without one.</p>
+            @endunless
+
             <section class="panel">
                 <h2>{{ $delivery ? 'Delivery' : 'Collection' }}</h2>
                 <button type="button" class="basket-shop" x-on:click="findShop()">
@@ -12,6 +16,11 @@
                         <span x-text="isOpen() ? `${service === 'delivery' ? 'With you' : 'Ready'} in about ${shop[service].minutes} minutes` : shop[service].text"></span></span><u>Change</u>
                 </button>
                 @if ($delivery)
+                    <template x-if="addresses.length">
+                        <div class="tip-row" role="group" aria-label="Your saved addresses">
+                            <template x-for="address in addresses" x-bind:key="address.id"><button type="button" x-text="address.address_line1" x-on:click="useAddress(address)" x-bind:aria-pressed="form.address_line1 === address.address_line1"></button></template>
+                        </div>
+                    </template>
                     <x-store.input label="Address" name="address_line1" autocomplete="address-line1" />
                     <x-store.input label="Flat, building or business" name="address_line2" autocomplete="address-line2" optional />
                     <div class="field-row">
@@ -69,6 +78,24 @@
                 @endif
             </section>
 
+            @if ($checkout['promo_url'] || $checkout['points'])
+                <section class="panel" x-show="config.promo_url || pointsToUse()">
+                    <h2>Money off</h2>
+                    @if ($checkout['promo_url'])
+                        <div x-show="!promo">
+                            <label class="field"><span>Promo code</span>
+                                <span class="promo-row"><input type="text" name="promo" x-model="promoCode" maxlength="40" autocomplete="off" autocapitalize="characters" x-on:keydown.enter.prevent="applyPromo()" x-bind:aria-invalid="Boolean(errors.promo)" aria-describedby="e-promo">
+                                <button type="button" class="btn plain" x-on:click="applyPromo()" x-bind:disabled="promoBusy">Apply</button></span></label>
+                            <p class="form-error" id="e-promo" role="alert" x-show="errors.promo" x-text="errors.promo" x-cloak></p>
+                        </div>
+                        <div class="line-top" x-show="promo" x-cloak><span><b x-text="promo?.code"></b> <span x-text="promo?.text"></span><span class="form-error" x-show="promoShort()" x-text="` Spend ${money(promoShort())} more to use it.`"></span></span><button type="button" class="link" x-on:click="promo = null; promoCode = ''">Remove</button></div>
+                    @endif
+                    @if ($customer && $checkout['points'])
+                        <label class="check" x-show="pointsToUse()"><input type="checkbox" x-model="usePoints"> <span x-text="`Use ${pointsToUse()} of your ${config.points.balance} points for ${money(pointsToUse() / config.points.step * config.points.pence)} off`"></span></label>
+                    @endif
+                </section>
+            @endif
+
             <p class="form-error" role="alert" x-ref="problem" tabindex="-1" x-show="problem" x-cloak><span x-text="problem"></span> <button type="button" x-show="stale" x-on:click="location.reload()"><u>Reload this page</u></button></p>
             <button type="submit" class="btn wide pay-button" x-bind:disabled="! ready()"><span x-text="buttonText()">Place order</span></button>
             <p class="hint">By ordering you agree to our <a href="{{ route('store.legal', ['page' => 'terms']) }}" target="_blank">terms</a>. See how we use your details in our <a href="{{ route('store.legal', ['page' => 'privacy']) }}" target="_blank">privacy notice</a>.</p>
@@ -85,12 +112,13 @@
             </ul>
             <dl class="sums">
                 <div><dt>Subtotal</dt><dd x-text="money(totals().subtotal)"></dd></div>
+                <div x-show="off().pence"><dt x-text="off().name"></dt><dd x-text="`-${money(off().pence)}`"></dd></div>
                 <template x-for="fee in totals().fees" x-bind:key="fee.id"><div><dt x-text="fee.name"></dt><dd x-text="money(fee.gross)"></dd></div></template>
                 @if ($delivery) <div><dt>Delivery</dt><dd x-text="quote.fee ? money(quote.fee) : 'Free'"></dd></div> @endif
                 <div x-show="tipDue()"><dt>Driver tip</dt><dd x-text="money(tipDue())"></dd></div>
                 <div class="total"><dt>Total</dt><dd x-text="money(totals().total + tipDue())"></dd></div>
             </dl>
-            <p class="hint">Prices include VAT.</p>
+            <p class="hint">Prices include VAT.@if ($customer) <span x-show="earns()" x-text="`You earn ${earns()} ${earns() === 1 ? 'point' : 'points'} with this order.`"></span>@endif</p>
             <button type="button" class="btn plain wide" x-on:click="toggleBasket(true)">Change your basket</button>
         </aside>
 

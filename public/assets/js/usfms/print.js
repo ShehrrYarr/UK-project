@@ -53,6 +53,7 @@
       ${row('Cash sales', p(s.cash_sales))}${row('Card sales', p(s.card_sales))}${row('Cash refunds', p(s.cash_refunds))}${row('Card refunds', p(s.card_refunds))}${Number(s.online_refunds) ? row('Refunds of online payments', p(s.online_refunds)) : ''}${line}
       ${row('Opening cash', p(s.opening_cash))}${row('Cash paid in', p(s.paid_in))}${row('Cash paid out', p(s.paid_out))}${row('Expected in drawer', p(s.expected_cash), 'b')}
       ${s.actual_cash !== null ? row('Counted', p(s.actual_cash), 'b') + row('Difference', p(s.difference), 'b') : ''}
+      ${(s.tips || []).length ? line + '<b>Driver tips paid online</b>' + s.tips.map((t) => row(`${t.name} (${t.orders})`, p(t.total))).join('') + '<div>For the whole shop. Not in sales or the drawer.</div>' : ''}
       ${s.unpaid_orders ? line + row(`Unpaid orders (${s.unpaid_orders})`, p(s.unpaid_total)) : ''}
       ${s.cashiers.length ? line + s.cashiers.map((c) => row(`${c.name ?? 'Unknown'} (${c.orders})`, p(c.total))).join('') : ''}${s.notes ? `${line}<div>${esc(s.notes)}</div>` : ''}`;
   }

@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OnlineOrder extends ShopModel
 {
@@ -20,6 +21,7 @@ class OnlineOrder extends ShopModel
             'tip_refunded' => 'boolean', 'latitude' => 'float', 'longitude' => 'float', 'minutes' => 'integer',
             'placed_at' => 'datetime', 'accept_by' => 'datetime', 'accepted_at' => 'datetime', 'due_at' => 'datetime', 'closed_at' => 'datetime',
             'delivered_at' => 'datetime', 'courier_fee' => 'decimal:2', 'courier_tries' => 'integer', 'told' => 'array',
+            'points_spent' => 'integer', 'points_returned' => 'boolean', 'points_rate' => 'integer',
         ];
     }
 
@@ -39,6 +41,11 @@ class OnlineOrder extends ShopModel
     public function driver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'driver_id')->withTrashed();
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
     }
 
     /** Booked, or being booked right now. */

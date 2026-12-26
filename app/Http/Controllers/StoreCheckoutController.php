@@ -6,39 +6,36 @@ use App\Couriers\UberDirect;
 use App\Enums\OnlineOrderState;
 use App\Exceptions\PosException;
 use App\Exceptions\PostcodeLookupFailed;
+use App\Http\Controllers\Concerns\ServesStorefront;
 use App\Models\Integration;
 use App\Models\OnlineOrder;
+use App\Models\PromoCode;
+use App\Models\Review;
 use App\Models\Shop;
-use App\Models\Storefront;
 use App\Payments\GatewayFactory;
 use App\Payments\PaymentFailed;
 use App\Payments\SimulatedGateway;
 use App\Payments\StripeGateway;
 use App\Services\DeliveryQuoter;
 use App\Services\DeliveryService;
-use App\Services\OnlineMenu;
+use App\Services\LoyaltyService;
 use App\Services\OnlineOrderService;
-use App\Services\ShopFinder;
-use App\Support\StorePage;
+use App\Support\CurrentCustomer;
+use App\Support\Decimal;
 use App\Support\StoreVisit;
 use App\Support\TrackedOrder;
-use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 /** Checkout, card payment and the page where a customer follows their order. */
 class StoreCheckoutController extends Controller
 {
-    public function __construct(private TenantContext $context, private StoreVisit $visit, private OnlineOrderService $orders, private GatewayFactory $gateways) {}
+    use ServesStorefront;
 
-    public function callAction($method, $parameters)
-    {
-        unset($parameters['tenant_slug']);
-
-        return $this->{$method}(...$parameters);
-    }
+    public function __construct(private StoreVisit $visit, private OnlineOrderService $orders, private GatewayFactory $gateways, private CurrentCustomer $current, private LoyaltyService $loyalty) {}
 
     public function page(): Response|RedirectResponse
     {
@@ -50,11 +47,31 @@ class StoreCheckoutController extends Controller
         $gateway = $this->gateways->current();
         $delivery = $this->visit->service() === 'delivery';
 
-        return $this->private(response()->view('store.checkout', ['s' => $page, 'checkout' => [
+        $customer = $this->current->get();
+        $rules = $this->loyalty->rules();
+
+        return $this->private(response()->view('store.checkout', ['s' => $page, 'customer' => $customer, 'checkout' => [
             'gateway' => $gateway?->name(), 'public_key' => $gateway?->publicKey(),
             'in_person' => $delivery ? $page->shop->pay_on_delivery : $page->shop->pay_on_collection,
             'url' => route('store.checkout.place'), 'shop_id' => $page->shop->id, 'service' => $this->visit->service(),
+            'promo_url' => PromoCode::where('is_active', true)->exists() ? route('store.checkout.promo') : null, 'keep' => OnlineOrderService::KEEP_PENCE,
+            'points' => $rules ? ['balance' => $customer ? $this->loyalty->balance($customer) : 0, 'step' => $rules->points, 'pence' => $rules->pence, 'per_pound' => $rules->perPound] : null,
+            'customer' => $customer ? ['id' => $customer->id, 'name' => $customer->name, 'phone' => $customer->phone, 'email' => $customer->email] : null,
+            'addresses' => $customer && $delivery ? $customer->addresses()->where('postcode', $this->visit->postcode())->latest('updated_at')->limit(5)->get(['id', 'address_line1', 'address_line2', 'town', 'delivery_notes']) : [],
         ]]));
+    }
+
+    /** Whether a promo code works, so the checkout can show the new total. place() checks it again. */
+    public function promo(Request $request): JsonResponse
+    {
+        abort_unless($this->isOpen(), 404);
+        $promo = PromoCode::firstWhere('code', PromoCode::normalise($request->validate(['code' => 'required|string|max:40'])['code']));
+        $problem = $promo ? $promo->problem(customer: $this->current->get()) : 'That promo code does not exist.';
+        if ($problem) {
+            throw ValidationException::withMessages(['promo' => $problem]);
+        }
+
+        return response()->json(['code' => $promo->code, 'type' => $promo->type, 'value' => Decimal::toPence($promo->value), 'min_spend' => Decimal::toPence($promo->min_spend), 'text' => $promo->describe()]);
     }
 
     public function place(Request $request, DeliveryQuoter $quoter): JsonResponse
@@ -64,6 +81,7 @@ class StoreCheckoutController extends Controller
         $data = $request->validate([
             'uuid' => 'required|uuid', 'shop_id' => 'required|integer', 'service' => 'required|in:collection,delivery',
             'payment' => 'required|in:card,in_person', 'total' => 'required|integer|min:0', 'tip' => 'nullable|integer|min:0|max:5000',
+            'promo' => 'nullable|string|max:40', 'points' => 'nullable|integer|min:0|max:1000000',
             'name' => 'required|string|max:100', 'phone' => ['required', 'regex:/^\+?[0-9 ()-]{10,20}$/'], 'email' => 'required|email|max:255', 'notes' => 'nullable|string|max:300',
             'items' => 'required|array|min:1|max:50',
             'items.*.item_id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:1|max:99', 'items.*.notes' => 'nullable|string|max:255',
@@ -80,8 +98,16 @@ class StoreCheckoutController extends Controller
             throw new PosException('You changed your shop in another tab. Reload this page to continue.', 'shop_changed', 409);
         }
 
-        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $quoter) : null);
+        $customer = $this->current->get();
+        if (! $customer && ($data['points'] ?? 0) > 0) {
+            throw new PosException('You have been logged out. Reload the page and log in to use your points.', 'menu_changed', 409);
+        }
+        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $quoter) : null, $customer, $this->visit->lastToken());
         $this->visit->remember($online);
+        if ($customer && $delivery) {
+            $customer->addresses()->updateOrCreate(['address_line1' => $online->address_line1, 'postcode' => $online->postcode],
+                ['address_line2' => $online->address_line2, 'town' => $online->town, 'delivery_notes' => $online->delivery_notes])->touch();
+        }
 
         return response()->json([
             'token' => $online->token, 'track' => route('store.order', ['token' => $online->token]),
@@ -94,6 +120,20 @@ class StoreCheckoutController extends Controller
         $online = $this->checked($this->find($token));
 
         return $this->private(response()->view('store.order', ['s' => $this->storePage(), 'o' => new TrackedOrder($online)]));
+    }
+
+    /** Only from an order that was handed over. The brand decides whether it is shown. */
+    public function review(Request $request, string $token): RedirectResponse
+    {
+        $online = $this->find($token);
+        abort_unless((new TrackedOrder($online))->canBeReviewed(), 403);
+        $data = $request->validate(['rating' => 'required|integer|between:1,5', 'comment' => 'nullable|string|max:500'], ['rating.required' => 'Choose how many stars.']);
+        $names = preg_split('/\s+/', trim($online->customer_name));
+        Review::firstOrCreate(['online_order_id' => $online->id], $data + [
+            'shop_id' => $online->shop_id, 'name' => mb_substr($names[0], 0, 50).(count($names) > 1 ? ' '.mb_strtoupper(mb_substr(end($names), 0, 1)).'.' : ''),
+        ]);
+
+        return redirect()->route('store.order', ['token' => $token]);
     }
 
     /** The page reloads itself when the key changes. */
@@ -148,13 +188,13 @@ class StoreCheckoutController extends Controller
 
     private function find(string $token): OnlineOrder
     {
-        return OnlineOrder::with(['shop', 'order', 'driver'])->where('token', $token)->firstOrFail();
+        return OnlineOrder::with(['shop', 'order', 'driver', 'review'])->where('token', $token)->firstOrFail();
     }
 
     private function checked(OnlineOrder $online): OnlineOrder
     {
         try {
-            return $this->orders->confirmPayment($online)->load(['shop', 'order', 'driver']);
+            return $this->orders->confirmPayment($online)->load(['shop', 'order', 'driver', 'review']);
         } catch (PaymentFailed $e) {
             report($e);
 
@@ -188,21 +228,5 @@ class StoreCheckoutController extends Controller
         $this->visit->choose($shop, 'delivery', $quote['postcode'], ['fee' => $quote['fee'], 'min_order' => $quote['min_order']]);
 
         return $quote;
-    }
-
-    /** These pages hold personal details, and their address is the only key to them. */
-    private function private(Response $response): Response
-    {
-        return $response->withHeaders(['Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'same-origin', 'X-Robots-Tag' => 'noindex']);
-    }
-
-    private function storePage(): StorePage
-    {
-        return new StorePage($this->context->tenant(), Storefront::current(), $this->visit, app(ShopFinder::class), app(OnlineMenu::class));
-    }
-
-    private function isOpen(): bool
-    {
-        return $this->context->tenant()->hasOnlineOrdering() && Storefront::where('is_live', true)->whereNotNull('published_at')->exists();
     }
 }

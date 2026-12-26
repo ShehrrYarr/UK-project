@@ -17,6 +17,23 @@
                 <a class="btn" href="{{ route('store.menu') }}" wire:navigate>Order something else</a>
             @endif
 
+            @if ($o->canBeReviewed())
+                <form method="POST" action="{{ route('store.order.review', ['token' => $online->token]) }}" class="panel">
+                    @csrf
+                    <h2>How was it?</h2>
+                    <fieldset class="rate">
+                        <legend class="visually-hidden">Stars out of 5</legend>
+                        @foreach (range(5, 1) as $stars) <input type="radio" name="rating" id="star-{{ $stars }}" value="{{ $stars }}" @checked((int) old('rating') === $stars) required><label for="star-{{ $stars }}"><span class="visually-hidden">{{ $stars }} {{ Str::plural('star', $stars) }}</span><i class="ri-star-fill" aria-hidden="true"></i></label> @endforeach
+                    </fieldset>
+                    @error('rating') <p class="form-error">{{ $message }}</p> @enderror
+                    <label class="field"><span>Anything to add? <small>Optional</small></span><textarea name="comment" rows="3" maxlength="500">{{ old('comment') }}</textarea></label>
+                    <p class="hint">{{ $s->tenant->name }} may show your review on this site with your first name and the first letter of your surname.</p>
+                    <button type="submit" class="btn">Send review</button>
+                </form>
+            @elseif ($online->review)
+                <p class="good-news">Thank you for your review. You gave this order {{ $online->review->rating }} out of 5.</p>
+            @endif
+
             <section class="panel">
                 <h2>{{ $online->isDelivery() ? 'Delivering to' : 'Collect from' }}</h2>
                 @if ($online->isDelivery())

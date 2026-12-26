@@ -46,6 +46,21 @@
           try { this.cart = JSON.parse(localStorage.getItem(this.cartKey())) || []; } catch { this.cart = []; }
           this.cart = this.cart.filter((row) => this.priceRow(row));
         }
+        if (this.refill && this.shop?.id === this.refill.shop_id) {
+          // An old order goes back in the basket, without anything that has left the menu since.
+          const wanted = this.refill.items.map((row, i) => ({ notes: '', modifiers: [], choices: [], ...row, uid: `again-${Date.now()}-${i}` }));
+          this.cart = wanted.filter((row) => {
+            const item = this.find(row.item_id);
+            row.choices = row.choices.map((choice) => ({ modifiers: [], ...choice }));
+            row.notes ??= '';
+            return item && !item.hidden && !item.sold_out && this.priceRow(row);
+          });
+          localStorage.setItem(this.cartKey(), JSON.stringify(this.cart));
+          this.$nextTick(() => {
+            if (this.cart.length) this.toggleBasket(true);
+            if (this.cart.length < wanted.length) this.notice('Some dishes are no longer on the menu');
+          });
+        }
         this.$watch('cart', (cart) => { if (this.shop && !this.preview) localStorage.setItem(this.cartKey(), JSON.stringify(cart)); });
         // Ask where they are ordering from on the first visit.
         if (!this.shop && !this.preview && this.shops.length && !this.$root.hasAttribute('data-quiet') && !sessionStorage.getItem(`usfms-asked:${this.brand}`)) {

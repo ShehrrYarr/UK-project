@@ -99,6 +99,12 @@ class TrackedOrder
         };
     }
 
+    /** For a month after it was handed over, and once. Load the review first. */
+    public function canBeReviewed(): bool
+    {
+        return $this->stage() === 'done' && $this->online->review === null && $this->online->accepted_at->gt(now()->subDays(30));
+    }
+
     /** Only a first name: customers do not need more. */
     public function courierName(): ?string
     {

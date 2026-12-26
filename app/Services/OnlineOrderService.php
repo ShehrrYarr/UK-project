@@ -9,13 +9,16 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\PosException;
+use App\Models\Customer;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PromoCode;
 use App\Models\Shop;
 use App\Models\User;
 use App\Payments\GatewayFactory;
 use App\Payments\PaymentFailed;
+use App\Payments\PaymentGateway;
 use App\Support\Decimal;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +35,16 @@ class OnlineOrderService
     /** A checkout that is not paid by then is dropped. */
     private const PAY_WITHIN_MINUTES = 30;
 
+    /** Discounts never take an order below this. */
+    public const KEEP_PENCE = 100;
+
     public function __construct(
         private OnlineMenu $menus,
         private OrderPricer $pricer,
         private OrderService $orders,
         private GatewayFactory $gateways,
         private CustomerMessages $messages,
+        private LoyaltyService $loyalty,
     ) {}
 
     /**
@@ -45,9 +52,10 @@ class OnlineOrderService
      *
      * @param  list<array<string, mixed>>  $items
      * @param  array{fee: int, min_order: int}|null  $quote  for deliveries
+     * @param  array{name: string, pence: int}|null  $off  from discount()
      * @return array<string, mixed> OrderPricer's result
      */
-    public function price(Shop $shop, array $items, ?array $quote): array
+    public function price(Shop $shop, array $items, ?array $quote, ?array $off = null): array
     {
         $catalog = $this->menus->current($shop)['data'];
         $soldOut = $this->menus->soldOut($shop, $catalog);
@@ -66,7 +74,11 @@ class OnlineOrderService
             $catalog['fees'][] = ['id' => null, 'name' => 'Delivery', 'type' => 'fixed', 'value' => $quote['fee'], 'applies_to' => 'takeaway', 'automatic' => true, 'rate' => $catalog['default_rate']];
         }
 
-        $priced = $this->pricer->price($catalog, ['order_type' => 'takeaway', 'fee_ids' => [], 'items' => $items]);
+        if ($off) {
+            $catalog['discounts'] = [['id' => 'online', 'name' => $off['name'], 'type' => 'fixed', 'value' => $off['pence']]];
+        }
+
+        $priced = $this->pricer->price($catalog, ['order_type' => 'takeaway', 'fee_ids' => [], 'items' => $items, 'discount_id' => $off ? 'online' : null]);
         if ($quote && $priced['subtotal'] < $quote['min_order']) {
             throw new PosException('The minimum for delivery to you is '.Decimal::gbp(Decimal::fromPence($quote['min_order'])).'.', 'below_minimum');
         }
@@ -78,8 +90,9 @@ class OnlineOrderService
      * Stores a checkout. Repeating the same request returns the same order.
      *
      * @param  array<string, mixed>  $data  validated by StoreCheckoutController
+     * @param  ?string  $replaces  this visitor's previous checkout, which is dropped if it was never paid
      */
-    public function create(Shop $shop, array $data, ?array $quote): OnlineOrder
+    public function create(Shop $shop, array $data, ?array $quote, ?Customer $customer = null, ?string $replaces = null): OnlineOrder
     {
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         if ($existing = $this->repeated($shop, $data['uuid'], $hash)) {
@@ -94,28 +107,13 @@ class OnlineOrderService
             throw new PosException('This shop does not take that kind of payment. Choose another one.', 'payment_method');
         }
 
-        $priced = $this->price($shop, $data['items'], $quote);
-        if ($priced['total'] !== $data['total']) {
-            throw new PosException('Prices have changed. Please check your basket.', 'menu_changed', 409);
-        }
-        if ($isCard && $priced['total'] < 30) {
-            throw new PosException('Card payments start at £0.30.', 'payment_method');
+        // Otherwise the abandoned checkout would still hold their points or promo code.
+        if ($replaces && $unpaid = OnlineOrder::where('token', $replaces)->where('state', OnlineOrderState::AwaitingPayment)->first()) {
+            $this->close($unpaid, OnlineOrderState::Expired, 'You changed your order.');
         }
 
         try {
-            $online = OnlineOrder::create([
-                'shop_id' => $shop->id, 'token' => Str::random(40), 'client_uuid' => $data['uuid'], 'request_hash' => $hash,
-                'state' => OnlineOrderState::AwaitingPayment, 'service' => $data['service'],
-                'customer_name' => $data['name'], 'customer_phone' => $data['phone'], 'customer_email' => $data['email'], 'notes' => $data['notes'] ?? null,
-                'cart' => $data['items'], 'priced' => $priced, 'subtotal' => Decimal::fromPence($priced['subtotal']), 'discount_amount' => Decimal::fromPence($priced['discount']),
-                'delivery_fee' => Decimal::fromPence($quote['fee'] ?? 0), 'total_amount' => Decimal::fromPence($priced['total']),
-                'tip_amount' => Decimal::fromPence($isCard && $quote ? ($data['tip'] ?? 0) : 0),
-                'payment_method' => $isCard ? 'card' : 'in_person', 'payment_gateway' => $gateway?->name(),
-                'minutes' => $shop->prep_minutes + ($quote ? $shop->delivery_minutes : 0),
-            ] + ($quote ? [
-                'address_line1' => $data['address_line1'], 'address_line2' => $data['address_line2'] ?? null, 'town' => $data['town'], 'postcode' => $quote['postcode'],
-                'latitude' => $quote['lat'], 'longitude' => $quote['lng'], 'delivery_notes' => $data['delivery_notes'] ?? null,
-            ] : []));
+            $online = DB::transaction(fn () => $this->store($shop, $data, $quote, $customer, $isCard, $gateway, $hash), attempts: 3);
         } catch (UniqueConstraintViolationException $e) {
             return $this->repeated($shop, $data['uuid'], $hash) ?? throw $e;
         }
@@ -128,12 +126,78 @@ class OnlineOrderService
             $payment = $gateway->start($online->setRelation('shop', $shop));
         } catch (PaymentFailed $e) {
             report($e);
+            $this->loyalty->giveBack($online);
             $online->delete();
             throw new PosException('Card payments are not working right now. Please try again, or choose another way to pay.', 'payment_failed', 502);
         }
         $online->update(['payment_ref' => $payment['ref'], 'payment_state' => 'pending']);
 
         return $online;
+    }
+
+    /** Prices a checkout and stores it, together with the promo code and points it uses. */
+    private function store(Shop $shop, array $data, ?array $quote, ?Customer $customer, bool $isCard, ?PaymentGateway $gateway, string $hash): OnlineOrder
+    {
+        $promo = null;
+        if ($data['promo'] ?? null) {
+            // Locked, so the last use of a code cannot be taken twice.
+            $promo = PromoCode::lockForUpdate()->firstWhere('code', PromoCode::normalise($data['promo']));
+        }
+        $points = $customer ? (int) ($data['points'] ?? 0) : 0;
+        $priced = $this->price($shop, $data['items'], $quote);
+        if (($data['promo'] ?? null) || $points > 0) {
+            $problem = ($data['promo'] ?? null) ? ($promo ? $promo->problem($priced['subtotal'], $customer, $data['email'], $data['phone']) : 'That promo code does not exist.') : null;
+            if ($problem) {
+                throw new PosException($problem, 'promo');
+            }
+            $priced = $this->price($shop, $data['items'], $quote, $this->discount($priced['subtotal'], $promo, $points));
+        }
+        if ($priced['total'] !== $data['total']) {
+            throw new PosException('Prices have changed. Please check your basket.', 'menu_changed', 409);
+        }
+        if ($isCard && $priced['total'] < 30) {
+            throw new PosException('Card payments start at £0.30.', 'payment_method');
+        }
+
+        $online = OnlineOrder::create([
+            'shop_id' => $shop->id, 'token' => Str::random(40), 'client_uuid' => $data['uuid'], 'request_hash' => $hash,
+            'customer_id' => $customer?->id, 'promo_code_id' => $promo?->id, 'points_spent' => $points, 'points_rate' => $customer ? $this->loyalty->rules()?->perPound : null,
+            'state' => OnlineOrderState::AwaitingPayment, 'service' => $data['service'],
+            'customer_name' => $data['name'], 'customer_phone' => $data['phone'], 'customer_email' => $data['email'], 'notes' => $data['notes'] ?? null,
+            'cart' => $data['items'], 'priced' => $priced, 'subtotal' => Decimal::fromPence($priced['subtotal']), 'discount_amount' => Decimal::fromPence($priced['discount']),
+            'delivery_fee' => Decimal::fromPence($quote['fee'] ?? 0), 'total_amount' => Decimal::fromPence($priced['total']),
+            'tip_amount' => Decimal::fromPence($isCard && $quote ? ($data['tip'] ?? 0) : 0),
+            'payment_method' => $isCard ? 'card' : 'in_person', 'payment_gateway' => $gateway?->name(),
+            'minutes' => $shop->prep_minutes + ($quote ? $shop->delivery_minutes : 0),
+        ] + ($quote ? [
+            'address_line1' => $data['address_line1'], 'address_line2' => $data['address_line2'] ?? null, 'town' => $data['town'], 'postcode' => $quote['postcode'],
+            'latitude' => $quote['lat'], 'longitude' => $quote['lng'], 'delivery_notes' => $data['delivery_notes'] ?? null,
+        ] : []));
+        if ($points > 0) {
+            $this->loyalty->spend($customer, $online, $points);
+        }
+
+        return $online;
+    }
+
+    /**
+     * Promo code and points together. At least £1 always stays to be paid. checkout.js does the same sum.
+     *
+     * @return array{name: string, pence: int}
+     */
+    private function discount(int $subtotal, ?PromoCode $promo, int $points): array
+    {
+        $limit = max(0, $subtotal - self::KEEP_PENCE);
+        $off = $promo ? min($limit, $promo->amount($subtotal)) : 0;
+        $rules = $points > 0 ? $this->loyalty->rules() : null;
+        if ($points > 0) {
+            if (! $rules || $points % $rules->points !== 0 || $rules->worth($points) > $limit - $off) {
+                throw new PosException('Your points cannot be used like this any more. Reload the page to see what changed.', 'menu_changed', 409);
+            }
+            $off += $rules->worth($points);
+        }
+
+        return ['name' => implode(' and ', array_filter([$promo?->code, $points > 0 ? "{$points} points" : null])), 'pence' => $off];
     }
 
     /** Asks the card company whether the customer has paid, and if so hands the order to the shop. */
@@ -294,7 +358,9 @@ class OnlineOrderService
             ->update(['state' => $state, 'closed_at' => now(), 'close_reason' => $reason]);
 
         if ($closed) {
-            $this->messages->later($online->id); // the update above skips model events
+            // The update above skips model events.
+            $this->messages->later($online->id);
+            $this->loyalty->giveBack($online);
         }
 
         return $closed ? $this->settle($online) : $online->refresh();

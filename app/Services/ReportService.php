@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PurchaseStatus;
 use App\Enums\StockMovementType;
+use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\OrderFee;
 use App\Models\OrderItem;
@@ -99,6 +100,25 @@ class ReportService
     {
         return Payment::whereIn('order_id', $this->orders($from, $to, $shopId)->select('orders.id'))->groupBy('method')
             ->selectRaw('method, count(*) as count, sum(amount) as total')->orderBy('method')->toBase()->get();
+    }
+
+    /**
+     * Tips for the shop's own drivers on orders that were delivered. A courier gets its tip from the courier company.
+     *
+     * @param  array{0: mixed, 1: mixed}  $period  exact times
+     */
+    public function tips(array $period, ?int $shopId = null): Collection
+    {
+        return OnlineOrder::whereBetween('delivered_at', $period)->when($shopId, $this->inShop($shopId))
+            ->whereNull('courier')->where('payment_state', 'captured')->where('tip_refunded', false)->where('tip_amount', '>', 0)
+            ->leftJoin('users', 'users.id', '=', 'online_orders.driver_id')->groupBy('users.id', 'users.name')
+            ->selectRaw("coalesce(users.name, 'No driver recorded') as name, count(*) as orders, sum(tip_amount) as total")->orderBy('name')->toBase()->get();
+    }
+
+    /** The same for whole days. */
+    public function tipsByDay(string $from, string $to, ?int $shopId = null): Collection
+    {
+        return $this->tips($this->period($from, $to), $shopId);
     }
 
     public function topItems(string $from, string $to, ?int $shopId = null, int $limit = 10): Collection

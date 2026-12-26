@@ -107,6 +107,8 @@ class ShiftService
             'vat_lines' => $this->reports->vatFor($orders()->select('orders.id'))->map(fn ($row) => (array) $row)->all(),
             'cash_sales' => $two($payments['cash'] ?? 0), 'card_sales' => $two($payments['card'] ?? 0),
             'cash_refunds' => $two($refunds['cash'] ?? 0), 'card_refunds' => $two($refunds['card'] ?? 0), 'online_refunds' => $two($refunds['online'] ?? 0),
+            // Not part of sales or the drawer. Online orders have no till, so these are for the whole shop.
+            'tips' => $this->reports->tips([$shift->opened_at, $shift->closed_at ?? now()], $shift->shop_id)->map(fn ($row) => (array) $row)->all(),
             'opening_cash' => $shift->opening_cash, 'paid_in' => $two($cash['in'] ?? 0), 'paid_out' => $two($cash['out'] ?? 0),
             'expected_cash' => $expected, 'actual_cash' => $shift->actual_cash,
             'difference' => $shift->actual_cash === null ? null : bcsub($shift->actual_cash, $expected, 2),

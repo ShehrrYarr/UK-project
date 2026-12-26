@@ -14,6 +14,7 @@ use App\Models\Shop;
 use App\Models\StockTransfer;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Observers\RewardCustomer;
 use App\Observers\TellCustomer;
 use App\Tenancy\TenantContext;
 use Composer\CaBundle\CaBundle;
@@ -41,7 +42,7 @@ class AppServiceProvider extends ServiceProvider
         // PHP on Windows often has no list of trusted certificates, which breaks every HTTPS call.
         Http::globalOptions(['verify' => CaBundle::getSystemCaRootBundlePath()]);
 
-        Order::observe(TellCustomer::class);
+        Order::observe([RewardCustomer::class, TellCustomer::class]);
         OnlineOrder::observe(TellCustomer::class);
 
         // Short names in the ledger, so renaming a class never breaks old rows.

@@ -86,6 +86,11 @@ class Navigation
                 ['Transfers', 'ri-truck-line', route('tenant.transfers')],
                 ['Suppliers', 'ri-contacts-line', route('tenant.suppliers')],
             ],
+            ...$this->context->tenant()->hasOnlineOrdering() ? ['Online customers' => [
+                ['Promo codes', 'ri-coupon-3-line', route('tenant.promo-codes')],
+                ['Loyalty points', 'ri-vip-crown-line', route('tenant.loyalty')],
+                ['Reviews', 'ri-star-line', route('tenant.reviews')],
+            ]] : [],
             'Business' => [
                 ['Shops', 'ri-store-2-line', route('tenant.shops')],
                 ['Staff', 'ri-team-line', route('tenant.staff')],

@@ -81,6 +81,7 @@ class Tenant extends Model
         return [
             'domain_live' => 'boolean',
             'is_active' => 'boolean',
+            'loyalty' => 'array',
         ];
     }
 

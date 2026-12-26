@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Customer;
 use App\Models\User;
 
 return [
@@ -43,6 +44,12 @@ return [
             'provider' => 'users',
         ],
 
+        // People who order online. Kept apart from every staff login.
+        'customer' => [
+            'driver' => 'session',
+            'provider' => 'customers',
+        ],
+
         // Separate guard, so the platform owner can impersonate a tenant user
         // without losing their own login.
         'god' => [
@@ -73,6 +80,12 @@ return [
             'driver' => 'scoped-users',
             'model' => User::class,
             'god' => false,
+        ],
+
+        // The tenant scope limits this to the brand being visited.
+        'customers' => [
+            'driver' => 'eloquent',
+            'model' => Customer::class,
         ],
 
         'god_users' => [

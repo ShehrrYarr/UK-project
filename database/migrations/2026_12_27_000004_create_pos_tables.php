@@ -13,6 +13,8 @@ return new class extends Migration
             $table->string('name');
             // Prefixes order numbers so tills that are offline never clash.
             $table->string('code', 5);
+            // The browser currently using this till.
+            $table->uuid('device_id')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->unique(['shop_id', 'code']);
@@ -79,6 +81,8 @@ return new class extends Migration
             $table->timestamp('completed_at')->nullable();
             $table->timestamp('cancelled_at')->nullable();
             $table->string('cancel_reason')->nullable();
+            // Set when a synced sale does not match the current menu or VAT rates.
+            $table->string('review_reason')->nullable();
             $table->timestamps();
 
             $table->unique(['shop_id', 'client_uuid']);

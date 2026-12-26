@@ -17,5 +17,7 @@ class DatabaseSeeder extends Seeder
                 'email' => 'god@platform.co.uk',
             ]);
         });
+
+        $this->call(DemoSeeder::class);
     }
 }

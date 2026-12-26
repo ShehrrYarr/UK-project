@@ -31,6 +31,20 @@ class Tenant extends Model
         });
     }
 
+    public function canAddShop(): bool
+    {
+        $limit = $this->plan?->max_shops;
+
+        return $limit === null || Shop::count() < $limit;
+    }
+
+    public function canAddUser(): bool
+    {
+        $limit = $this->plan?->max_users;
+
+        return $limit === null || User::count() < $limit;
+    }
+
     public function logoUrl(): ?string
     {
         return $this->logo_path ? asset('storage/'.$this->logo_path) : null;

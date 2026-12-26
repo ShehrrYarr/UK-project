@@ -45,4 +45,20 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Volt::route('purchases/{purchase}', 'tenant.purchase-form')->name('purchase')->where('purchase', 'new|[0-9]+');
         Volt::route('transfers/{transfer}', 'tenant.transfer-form')->name('transfer')->where('transfer', 'new|[0-9]+');
     });
+
+    // ---- One shop: /{tenant_slug}/shops/{shop}/... ----
+    Route::prefix('shops/{shop}')->whereNumber('shop')->name('shop.')->middleware(['tenant.access', 'shop.access'])->group(function () {
+        Route::get('/', [SessionController::class, 'shopHome'])->name('home');
+
+        Route::middleware('tenant.access:super_admin,shop_admin')->group(function () {
+            foreach (['dashboard', 'menu', 'modifiers', 'discounts', 'stock', 'transfers', 'orders', 'shifts', 'staff', 'settings'] as $page) {
+                Volt::route($page, "shop.{$page}")->name($page);
+            }
+            Volt::route('taxes', 'tenant.taxes')->name('taxes');
+            Volt::route('menu/{item}', 'shop.menu-item')->name('menu-item')->where('item', 'new|[0-9]+');
+        });
+
+        Route::get('pos', fn () => abort(404))->middleware('tenant.access:super_admin,shop_admin,cashier')->name('pos');
+        Volt::route('kitchen', 'shop.kitchen')->name('kitchen');
+    });
 });

@@ -6,6 +6,7 @@ use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\OrderType;
 use App\Enums\PaymentStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -32,6 +33,14 @@ class Order extends ShopModel
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /** Leaves out orders cancelled before payment; refunds are reported separately. */
+    public function scopeCountsAsSale(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q
+            ->where('orders.status', '!=', OrderStatus::Cancelled)
+            ->orWhereIn('orders.payment_status', [PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded]));
     }
 
     public function shift(): BelongsTo

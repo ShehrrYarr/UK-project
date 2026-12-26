@@ -46,6 +46,7 @@ return new class extends Migration
             $table->boolean('prices_include_vat')->default(true);
             $table->boolean('allow_pay_later')->default(false);
             $table->boolean('block_out_of_stock')->default(false);
+            $table->string('receipt_footer')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();
@@ -66,6 +67,8 @@ return new class extends Migration
             $table->string('role', 20);
             // Hashed, never the plain PIN.
             $table->string('pin_code')->nullable();
+            // Cashiers only: lets a till check their PIN while it is offline.
+            $table->string('pin_offline')->nullable();
             $table->boolean('is_active')->default(true);
             $table->rememberToken();
             $table->timestamps();

@@ -63,6 +63,15 @@
     });
   });
 
+  // Herozi's dark sidebar is a separate setting; make it follow the theme.
+  const root = document.documentElement;
+  const matchSidebar = () => {
+    const wanted = root.getAttribute('data-bs-theme') === 'dark' ? 'dark-sidebar' : 'light-sidebar';
+    if (root.getAttribute('data-sidebar') !== wanted) root.setAttribute('data-sidebar', wanted);
+  };
+  new MutationObserver(matchSidebar).observe(root, { attributes: true, attributeFilter: ['data-bs-theme', 'data-sidebar'] });
+  matchSidebar();
+
   // Delegated, so these work for elements that arrive later.
   document.addEventListener('click', (e) => {
     const toggle = e.target.closest('.toggle-password');
@@ -165,11 +174,17 @@
     Alpine.data('chart', (options) => ({
       chart: null,
       init() {
-        const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--bs-${name}`).trim();
+        // ApexCharts only understands hex, while some theme colours are rgba().
+        const css = (name) => {
+          const canvas = document.createElement('canvas').getContext('2d');
+          canvas.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(`--bs-${name}`).trim() || '#888888';
+          if (canvas.fillStyle.startsWith('#')) return canvas.fillStyle;
+          return `#${canvas.fillStyle.match(/[\d.]+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+        };
         this.chart = new ApexCharts(this.$refs.chart, {
           ...options,
           colors: (options.colors || ['primary']).map(css),
-          chart: { toolbar: { show: false }, fontFamily: 'inherit', foreColor: css('secondary-color') || '#888', ...options.chart },
+          chart: { toolbar: { show: false }, fontFamily: 'inherit', foreColor: css('secondary-color'), ...options.chart },
           dataLabels: { enabled: false },
           grid: { borderColor: css('border-color') },
           yaxis: options.pounds ? { labels: { formatter: (v) => `£${Number(v).toLocaleString('en-GB')}` } } : {},

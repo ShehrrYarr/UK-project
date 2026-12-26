@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\OrderStatus;
 use App\Enums\Unit;
 use App\Enums\UserRole;
 use App\Models\Category;
@@ -23,12 +24,18 @@ use App\Models\Tenant;
 use App\Models\Till;
 use App\Models\User;
 use App\Services\InventoryService;
+use App\Services\MenuCatalog;
 use App\Services\MenuCopier;
+use App\Services\OrderPricer;
+use App\Services\OrderService;
 use App\Services\PurchaseService;
+use App\Services\ShiftService;
 use App\Services\TenantProvisioner;
 use App\Services\TransferService;
 use App\Tenancy\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 /** A working UK burger brand. Stock goes through the real services, so its history is complete. */
 class DemoSeeder extends Seeder
@@ -75,7 +82,10 @@ class DemoSeeder extends Seeder
         ServiceFee::create(['name' => 'Bag charge', 'type' => 'fixed', 'value' => '0.10', 'applies_to' => 'takeaway', 'tax_rate_id' => $standard->id, 'is_automatic' => false]);
 
         $this->ingredients();
+        // A week ago, so the stock history starts before the sample sales.
+        Carbon::setTestNow(now()->subDays(7)->setTime(9, 0));
         $this->stock($owner, $camden, $manchester);
+        Carbon::setTestNow();
         $this->menu($camden);
         $this->copier->copy($camden, $manchester);
 
@@ -84,6 +94,59 @@ class DemoSeeder extends Seeder
             Discount::create(['shop_id' => $shop->id, 'name' => 'Staff meal 50%', 'type' => 'percent', 'value' => '50']);
             Discount::create(['shop_id' => $shop->id, 'name' => '£2 off', 'type' => 'fixed', 'value' => '2']);
         }
+
+        foreach ([$camden, $manchester] as $shop) {
+            $this->context->set($tenant, $shop);
+            $this->sales($shop);
+        }
+    }
+
+    /** Six days of paid orders, sold through the same service as the till, with closed shifts. */
+    private function sales(Shop $shop): void
+    {
+        $catalog = app(MenuCatalog::class)->current($shop);
+        $items = array_column($catalog['data']['items'], null, 'name');
+        $optional = array_column($catalog['data']['fees'], 'id', 'name');
+        $student = array_column($catalog['data']['discounts'], 'id', 'name')['Student 10%'];
+        $sauces = array_column(collect($catalog['data']['groups'])->firstWhere('name', 'Choose a sauce')['modifiers'], 'id');
+        $line = fn (string $name, int $quantity = 1, array $modifiers = []) => ['item_id' => $items[$name]['id'], 'quantity' => $quantity, 'modifiers' => $modifiers];
+        $meal = $line('Burger Meal') + ['choices' => array_map(fn (array $slot) => ['slot_id' => $slot['id'], 'item_id' => $slot['options'][0]['item_id']], $items['Burger Meal']['slots'])];
+        $baskets = [
+            [$meal], [$line('Classic Zinger Burger'), $line('Fries'), $line('Soft Drink Can')], [$line('Double Cheese Smash Burger', 2), $line('Loaded Fries')],
+            [$line('Peri-Peri Chicken Wrap'), $line('Still Water')], [$line('Chicken Bites', 1, [$sauces[0]]), $line('Lemonade Can')], [$meal, $line('Chicken Bites', 1, [$sauces[2]])],
+        ];
+
+        $till = Till::where('code', 'T1')->sole();
+        $till->update(['device_id' => $device = (string) Str::uuid()]);
+        $cashier = $shop->users()->where('role', UserRole::Cashier)->firstOrFail();
+        $shifts = app(ShiftService::class);
+
+        $today = now('Europe/London');
+        for ($day = 6; $day >= 1; $day--) {
+            $time = $today->copy()->subDays($day)->setTime(11, 0);
+            Carbon::setTestNow($time->copy()->utc());
+            $shift = $shifts->open($till, $cashier, '100.00');
+
+            for ($i = 0; $i < 6; $i++) {
+                Carbon::setTestNow($time->copy()->addMinutes(47 + $i * 95)->utc());
+                $pick = $i + $day + $shop->id;
+                $type = $pick % 3 === 0 ? 'eat_in' : 'takeaway';
+                $cart = ['order_type' => $type, 'items' => $baskets[$pick % 6], 'discount_id' => $pick % 5 === 0 ? $student : null,
+                    'fee_ids' => $pick % 2 === 0 ? array_values($optional) : []];
+                $total = app(OrderPricer::class)->price($catalog['data'], $cart)['total'];
+                app(OrderService::class)->place($shop, $cart + [
+                    'uuid' => (string) Str::uuid(), 'device_id' => $device, 'shift_id' => $shift->id, 'order_no' => sprintf('T1-%04d', $i + 1),
+                    'menu_hash' => $catalog['hash'], 'offline' => false, 'placed_at' => now()->toIso8601String(), 'total' => $total,
+                    'payments' => [$pick % 3 === 1 ? ['method' => 'cash', 'amount' => $total, 'tendered' => (int) ceil($total / 1000) * 1000] : ['method' => 'card', 'amount' => $total]],
+                ], $cashier)->update(['status' => OrderStatus::Completed, 'completed_at' => now()->addMinutes(8)]);
+            }
+
+            Carbon::setTestNow($time->copy()->setTime(22, 0)->utc());
+            $shifts->close($shift, $cashier, $shifts->expectedCash($shift), null);
+        }
+
+        Carbon::setTestNow();
+        $till->update(['device_id' => null]); // free for the first real device
     }
 
     private function shop(string $name, string $code, string $address, string $postcode, string $phone): Shop
@@ -143,10 +206,10 @@ class DemoSeeder extends Seeder
         $today = now('Europe/London');
 
         // name => packs, cost per pack ex VAT, VAT rate, days until expiry
-        $this->buy($butcher, $today->copy()->subDays(6)->toDateString(), $owner, [
+        $this->buy($butcher, $today->copy()->subDays(1)->toDateString(), $owner, [
             'Chicken Breast' => ['10', '33.00', '0', 9], 'Beef Patty' => ['12', '28.80', '0', 60],
         ]);
-        $this->buy($wholesale, $today->copy()->subDays(5)->toDateString(), $owner, [
+        $this->buy($wholesale, $today->toDateString(), $owner, [
             'Brioche Bun' => ['20', '13.44', '0', 6], 'Tortilla Wrap' => ['3', '9.36', '0', 30], 'Cheddar Slice' => ['12', '9.00', '0', 40],
             'Lettuce' => ['5', '5.60', '0', 5], 'Tomato' => ['3', '11.40', '0', 7], 'Red Onion' => ['2', '4.50', '0', 25],
             'Fries' => ['8', '14.50', '0', 200], 'Mayo Sauce' => ['4', '11.00', '0', 120], 'Burger Sauce' => ['4', '12.50', '0', 120],
@@ -178,7 +241,7 @@ class DemoSeeder extends Seeder
                 'ingredient_id' => $this->ingredients[$name]->id,
                 'pack_id' => IngredientPack::where('ingredient_id', $this->ingredients[$name]->id)->sole()->id,
                 'pack_quantity' => $packs, 'pack_cost' => $cost, 'vat_rate' => $vat,
-                'batch_no' => 'B'.str_replace('-', '', $date), 'expiry_date' => now('Europe/London')->addDays($days)->toDateString(),
+                'batch_no' => 'B'.str_replace('-', '', $date), 'expiry_date' => now('Europe/London')->addDays($days + 7)->toDateString(),
             ];
         }
         $purchase = $this->purchases->saveDraft(null, ['supplier_id' => $supplier->id, 'purchase_date' => $date, 'notes' => null], $rows, $owner);

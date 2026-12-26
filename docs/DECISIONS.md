@@ -34,6 +34,24 @@ Agreed with the owner on 27 December 2026. Where this differs from the original 
 - **Order details:** order number only; no table, customer name or tips.
 - **GOD plans:** limits on shops and users, no billing. Deleted tenants are archived.
 
+## How the till works
+
+- **Pages:** `/{slug}/shops/{shop}/pos` is a Blade/Alpine page (`pos.js`), not Livewire, because it has to sell
+  without a connection. `public/pos-sw.js` keeps the page and its files; the menu is kept in IndexedDB.
+- **First use needs a connection.** So do opening and closing a shift, refunds, paying an earlier order, and any
+  manager PIN. Offline service workers also need HTTPS on a live server (`localhost` is exempt).
+- **A paid sale is saved in the browser before it is sent** and removed once the server confirms it. The server
+  stores each `client_uuid` once, so resending is safe. Clearing the browser's data loses unsent sales.
+- **Prices** are calculated by `OrderPricer` (PHP) and `pricing.js` (the same rules). `PricingParityTest` compares
+  them. An online sale is refused if the menu changed. An offline sale is kept, priced from the stored
+  `menu_snapshots` version the till had, and gets a `review_reason` if the amount charged differs.
+- **Offline orders** under 10 minutes old go to the kitchen screen marked "Paper ticket"; older ones are completed.
+- **A till is linked to one device.** A Shop Admin can unlink it in Tills and settings.
+- **PINs:** cashiers' PINs are stored on the till as a salted hash, so they work offline. A short PIN can be guessed
+  by someone who copies that data, so it only selects a cashier. Managers' PINs are checked only on the server,
+  with five tries per five minutes.
+- **Refunds** are made at the till. Service fees go back only when everything is refunded.
+
 ## Technical conventions
 
 - **Money** is `DECIMAL(12,2)` in the database and whole pence in calculations. Never use floats.
@@ -52,3 +70,5 @@ Agreed with the owner on 27 December 2026. Where this differs from the original 
 Tests use a separate `usfms_testing` database, which is wiped on every run.
 
     php artisan test
+
+To run files side by side, give each process its own `DB_DATABASE` and `VIEW_COMPILED_PATH`.

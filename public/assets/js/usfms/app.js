@@ -130,6 +130,7 @@
         this.picker = new AirDatepicker(this.$refs.input, {
           locale: english, autoClose: true, buttons: ['today', 'clear'],
           container: this.$root.closest('.modal') || undefined,
+          position: this.$refs.input.getBoundingClientRect().left > window.innerWidth / 2 ? 'bottom right' : 'bottom left',
           selectedDates: this.value ? [`${this.value}T00:00:00`] : [],
           onSelect: ({ date }) => { this.value = date ? iso(date) : ''; },
         });

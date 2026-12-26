@@ -1,0 +1,125 @@
+<?php
+
+use App\Livewire\Concerns\InteractsWithUi;
+use App\Models\{Shift, Till};
+use App\Tenancy\TenantContext;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Title;
+use Livewire\Volt\Component;
+
+new #[Title('Tills and settings')] class extends Component
+{
+    use InteractsWithUi;
+
+    /** @var array<string, mixed> */
+    public array $settings = [];
+
+    public ?int $editing = null;
+
+    /** @var array<string, mixed> */
+    public array $till = ['name' => '', 'code' => '', 'is_active' => true];
+
+    public function mount(TenantContext $context): void
+    {
+        $this->settings = $context->shop()->only(['prices_include_vat', 'allow_pay_later', 'block_out_of_stock', 'receipt_footer']);
+        $this->settings['receipt_footer'] ??= '';
+    }
+
+    public function with(): array
+    {
+        return ['tills' => Till::orderBy('code')->get(), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
+    }
+
+    public function saveSettings(TenantContext $context): void
+    {
+        $data = $this->validate([
+            'settings.prices_include_vat' => 'boolean',
+            'settings.allow_pay_later' => 'boolean',
+            'settings.block_out_of_stock' => 'boolean',
+            'settings.receipt_footer' => 'nullable|string|max:255',
+        ])['settings'];
+        $context->shop()->update($data);
+        $this->toast('Settings saved.');
+    }
+
+    public function edit(?int $id = null): void
+    {
+        $this->editing = $id;
+        $this->reset('till');
+        $this->till = $id ? Till::findOrFail($id)->only(['name', 'code', 'is_active']) : ['code' => 'T'.(Till::count() + 1)] + $this->till;
+        $this->openModal('till');
+    }
+
+    public function saveTill(TenantContext $context): void
+    {
+        $this->till['code'] = strtoupper(trim($this->till['code']));
+        $this->validate([
+            'till.name' => 'required|string|max:100',
+            'till.code' => ['required', 'alpha_num:ascii', 'max:5', Rule::unique('tills', 'code')->where('shop_id', $context->shopId())->ignore($this->editing)],
+            'till.is_active' => 'boolean',
+        ], [], ['till.name' => 'name', 'till.code' => 'code']);
+
+        if ($this->editing && Shift::where('status', 'open')->where('till_id', $this->editing)->exists()) {
+            $current = Till::findOrFail($this->editing);
+            if ($current->code !== $this->till['code'] || ! $this->till['is_active']) {
+                $this->addError('till.code', 'Close the shift on this till first.');
+
+                return;
+            }
+        }
+        ($this->editing ? Till::findOrFail($this->editing) : new Till)->fill($this->till)->save();
+        $this->closeModal('till');
+        $this->toast('Till saved.');
+    }
+
+    /** Lets another computer or tablet take this till over. */
+    public function unlink(int $id): void
+    {
+        Till::findOrFail($id)->update(['device_id' => null]);
+        $this->toast('The till can now be opened on another device.');
+    }
+}; ?>
+
+<div>
+    <x-ui.header title="Tills and settings" parent="Set up" />
+    <div class="row">
+        <div class="col-xl-5">
+            <form class="card" wire:submit="saveSettings">
+                <div class="card-header"><h5 class="card-title mb-0">Selling</h5></div>
+                <div class="card-body">
+                    <x-ui.switch label="Menu prices include VAT" model="settings.prices_include_vat" hint="Turn off to add VAT on top at the till." />
+                    <x-ui.switch label="Allow pay later for Eat-In" model="settings.allow_pay_later" hint="Sends the order to the kitchen before it is paid." />
+                    <x-ui.switch label="Block sales when ingredients run out" model="settings.block_out_of_stock" hint="When off, the sale goes through and stock can go below zero. Offline sales are never blocked." />
+                    <x-ui.input label="Receipt message" model="settings.receipt_footer" />
+                    <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">Save</button>
+                </div>
+            </form>
+        </div>
+        <div class="col-xl-7">
+            <x-ui.table title="Tills" :rows="$tills">
+                <x-slot:filters><button type="button" class="btn btn-sm btn-primary" wire:click="edit"><i class="ri-add-line me-1"></i>New till</button></x-slot:filters>
+                <x-slot:head><th>Name</th><th>Code</th><th>Shift</th><th>Device</th><th>Status</th><th></th></x-slot:head>
+                @foreach ($tills as $row)
+                    <tr wire:key="{{ $row->id }}">
+                        <td class="fw-medium">{{ $row->name }}</td>
+                        <td>{{ $row->code }}</td>
+                        <td>{{ in_array($row->id, $openTills, true) ? 'Open' : 'Closed' }}</td>
+                        <td>{{ $row->device_id ? 'Linked' : 'Not linked' }}</td>
+                        <td><x-ui.status :active="$row->is_active" /></td>
+                        <td class="text-end">
+                            @if ($row->device_id)
+                                <x-ui.action icon="ri-link-unlink" color="warning" label="Unlink device" x-on:click="$confirm('Only unlink a till whose device is lost or replaced. Orders not yet synced on that device would need it to reconnect.', () => $wire.unlink({{ $row->id }}), { button: 'Unlink' })" />
+                            @endif
+                            <x-ui.action icon="ri-pencil-line" label="Edit" wire:click="edit({{ $row->id }})" />
+                        </td>
+                    </tr>
+                @endforeach
+            </x-ui.table>
+        </div>
+    </div>
+    <x-ui.modal id="till" :title="$editing ? 'Edit till' : 'New till'" submit="saveTill">
+        <x-ui.input label="Name" model="till.name" placeholder="Front counter" required />
+        <x-ui.input label="Code" model="till.code" hint="Starts every order number from this till, such as T1-0042." required />
+        <x-ui.switch label="Active" model="till.is_active" />
+    </x-ui.modal>
+</div>

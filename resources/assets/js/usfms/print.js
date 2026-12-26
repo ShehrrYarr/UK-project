@@ -13,6 +13,10 @@
     table{width:100%;border-collapse:collapse;font-size:11px}td,th{text-align:right;padding:1px 0}td:first-child,th:first-child{text-align:left}.note{border:1px solid #000;padding:3px 5px;margin:3px 0;font-weight:700}`;
   const page = (...papers) => `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>Print</title><style>${css}</style></head><body>${papers.map((p) => `<div class="paper">${p}</div>`).join('')}</body></html>`;
 
+  // Who an online order is for. Till sales have none.
+  const customer = (r) => (r.online ? `${line}<div class="b">${esc(r.online.name)}</div><div>${esc(r.online.phone)}</div>${r.online.address ? `<div>${esc(r.online.address)}</div>` : ''}
+    ${r.online.delivery_notes ? `<div>${esc(r.online.delivery_notes)}</div>` : ''}${row(r.online.address ? 'Deliver by' : 'Ready by', r.online.due, 'b')}` : '');
+
   function receipt(r) {
     const items = r.lines.map((l) => [
       row(`${l.quantity} x ${l.name}`, money(l.amount)),
@@ -23,12 +27,12 @@
 
     return `<div class="c"><div class="b big">${esc(r.business)}</div><div>${esc(r.shop)}</div><div>${esc(r.address).replace(/\r?\n/g, '<br>')}</div>
       <div>${esc(r.postcode)}</div>${r.phone ? `<div>Tel ${esc(r.phone)}</div>` : ''}${r.vat_number ? `<div>VAT No. ${esc(r.vat_number)}</div>` : ''}</div>${line}
-      ${row('Order', r.order_no, 'b')}${row('Type', r.order_type)}${row('Date', r.time)}${r.cashier ? row('Served by', r.cashier) : ''}${line}${items}${line}
+      ${row('Order', r.order_no, 'b')}${row('Type', r.order_type)}${row('Date', r.time)}${r.cashier ? row('Served by', r.cashier) : ''}${customer(r)}${line}${items}${line}
       ${row(r.prices_include_vat ? 'Subtotal' : 'Subtotal (ex VAT)', money(r.subtotal))}
       ${r.discount ? row(`Discount: ${r.discount_name}`, money(-r.discount)) : ''}${r.fees.map((f) => row(f.name, money(f.amount))).join('')}
       ${row('Net', money(r.net))}${row('VAT', money(r.vat))}${row('TOTAL', money(r.total), 'b big')}${line}
       <table><tr><th>VAT rate</th><th>Net</th><th>VAT</th><th>Gross</th></tr>${r.vat_lines.map((v) => `<tr><td>${rate(v.rate)}</td><td>${money(v.net)}</td><td>${money(v.vat)}</td><td>${money(v.gross)}</td></tr>`).join('')}</table>${line}
-      ${r.payments.map((p) => (p.method === 'cash' ? row('Cash', money(p.tendered ?? p.amount)) + (p.change ? row('Change', money(p.change)) : '') : row('Card', money(p.amount)))).join('')}
+      ${r.payments.map((p) => (p.method === 'cash' ? row('Cash', money(p.tendered ?? p.amount)) + (p.change ? row('Change', money(p.change)) : '') : row(p.method === 'online' ? 'Paid online' : 'Card', money(p.amount)))).join('')}
       ${r.refunds.map((f) => row(`Refund (${f.method}) ${f.time}`, money(-f.amount))).join('')}
       ${status ? `<div class="c b big">${status}</div>` : ''}${r.footer ? `${line}<div class="c">${esc(r.footer)}</div>` : ''}`;
   }
@@ -36,7 +40,7 @@
   function ticket(r) {
     const item = (l, cls = 'b big') => `<div class="${cls}">${l.quantity} x ${esc(l.name)}</div>${l.modifiers.map((m) => `<div class="sub b">${esc(m)}</div>`).join('')}
       ${l.allergens.length ? `<div class="sub">Contains: ${esc(l.allergens.join(', '))}</div>` : ''}${l.notes ? `<div class="note">${esc(l.notes)}</div>` : ''}`;
-    return `<div class="c b">KITCHEN</div><div class="c b huge">${esc(r.order_no)}</div><div class="c b big">${esc(r.order_type)}</div><div class="c">${esc(r.time)}</div>${line}
+    return `<div class="c b">KITCHEN</div><div class="c b huge">${esc(r.order_no)}</div><div class="c b big">${esc(r.order_type)}</div><div class="c">${esc(r.time)}</div>${customer(r)}${line}
       ${r.lines.map((l) => item(l) + l.components.map((c) => `<div style="padding-left:10px">${item(c, 'b')}</div>`).join('')).join(line)}${r.notes ? `${line}<div class="note big">${esc(r.notes)}</div>` : ''}`;
   }
 
@@ -46,7 +50,7 @@
       ${row('Opened', s.opened)}${s.closed ? row('Closed', s.closed) : ''}${row('Printed', s.printed)}${line}
       ${row('Orders', s.orders)}${row('Sales', p(s.gross), 'b')}${row('Net', p(s.net))}${row('VAT', p(s.vat))}${row('Discounts given', p(s.discounts))}${row('Service fees', p(s.fees))}${line}
       <table><tr><th>VAT rate</th><th>Net</th><th>VAT</th><th>Gross</th></tr>${s.vat_lines.map((v) => `<tr><td>${Number(v.rate)}%</td><td>${p(v.net)}</td><td>${p(v.vat)}</td><td>${p(v.gross)}</td></tr>`).join('')}</table>${line}
-      ${row('Cash sales', p(s.cash_sales))}${row('Card sales', p(s.card_sales))}${row('Cash refunds', p(s.cash_refunds))}${row('Card refunds', p(s.card_refunds))}${line}
+      ${row('Cash sales', p(s.cash_sales))}${row('Card sales', p(s.card_sales))}${row('Cash refunds', p(s.cash_refunds))}${row('Card refunds', p(s.card_refunds))}${Number(s.online_refunds) ? row('Refunds of online payments', p(s.online_refunds)) : ''}${line}
       ${row('Opening cash', p(s.opening_cash))}${row('Cash paid in', p(s.paid_in))}${row('Cash paid out', p(s.paid_out))}${row('Expected in drawer', p(s.expected_cash), 'b')}
       ${s.actual_cash !== null ? row('Counted', p(s.actual_cash), 'b') + row('Difference', p(s.difference), 'b') : ''}
       ${s.unpaid_orders ? line + row(`Unpaid orders (${s.unpaid_orders})`, p(s.unpaid_total)) : ''}

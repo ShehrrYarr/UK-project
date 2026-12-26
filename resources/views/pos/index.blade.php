@@ -1,5 +1,5 @@
 @component('layouts.app', ['title' => 'POS'])
-<div data-root="{{ request()->getBaseUrl() }}" x-data="pos(@js(parse_url(route('shop.pos', ['shop' => $shop->id]), PHP_URL_PATH)))" x-on:keydown.window.slash="if (! ['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName)) { $event.preventDefault(); $refs.search?.focus(); }">
+<div data-root="{{ request()->getBaseUrl() }}" @if ($shop->online_enabled && $currentTenant->hasOnlineOrdering()) data-online="1" @endif x-data="pos(@js(parse_url(route('shop.pos', ['shop' => $shop->id]), PHP_URL_PATH)))" x-on:keydown.window.slash="if (! ['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName)) { $event.preventDefault(); $refs.search?.focus(); }">
     {{-- Status bar --}}
     <div class="hstack flex-wrap gap-2 mb-3">
         <h4 class="mb-0 fw-semibold me-2">{{ $shop->name }}</h4>
@@ -7,6 +7,7 @@
         <span class="badge" x-bind:class="online ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'" x-text="online ? 'Online' : 'Offline'"></span>
         <button type="button" class="badge border-0 bg-warning-subtle text-warning" x-cloak x-show="waiting.length" x-on:click="sync()" x-text="syncing ? 'Sending...' : `${waiting.length} to send`"></button>
         <div class="ms-auto hstack flex-wrap gap-2" x-cloak x-show="screen === 'sell'">
+            <a href="{{ route('shop.online-orders', ['shop' => $shop->id]) }}" class="btn btn-success" x-show="online_waiting"><i class="ri-shopping-bag-3-line me-1"></i><span x-text="`${online_waiting} online`"></span></a>
             <button type="button" class="btn btn-light" x-on:click="showOrders()"><i class="ri-file-list-3-line me-1"></i>Orders</button>
             <button type="button" class="btn btn-light" x-on:click="showReport()"><i class="ri-safe-2-line me-1"></i>Shift</button>
             <button type="button" class="btn btn-light-primary" x-on:click="lockTill()"><i class="ri-user-shared-line me-1"></i><span x-text="operator?.name"></span></button>
@@ -241,11 +242,11 @@
             <thead><tr><th>Order</th><th>Time</th><th>Type</th><th>Status</th><th class="text-end">Total</th><th></th></tr></thead>
             <tbody>
                 <template x-for="row in orders" x-bind:key="row.id"><tr>
-                    <td class="fw-medium" x-text="row.order_no"></td><td x-text="row.time"></td><td x-text="row.order_type"></td>
+                    <td class="fw-medium" x-text="row.order_no"></td><td x-text="row.time"></td><td><span x-text="row.order_type"></span><div class="text-muted fs-12" x-text="row.online?.name"></div></td>
                     <td><span class="badge bg-info-subtle text-info text-capitalize" x-text="row.status"></span> <span class="badge text-capitalize" x-bind:class="{ unpaid: 'bg-danger-subtle text-danger', paid: 'bg-success-subtle text-success' }[row.payment_status] || 'bg-warning-subtle text-warning'" x-text="row.payment_status.replace('_', ' ')"></span></td>
                     <td class="text-end" x-text="money(row.total)"></td>
                     <td class="text-end text-nowrap">
-                        <button type="button" class="btn btn-sm btn-primary" x-show="row.payment_status === 'unpaid' && row.status !== 'cancelled'" x-on:click="startPay(row)">Pay</button>
+                        <button type="button" class="btn btn-sm btn-primary" x-show="row.payment_status === 'unpaid' && row.status !== 'cancelled' && ! row.online?.by_card" x-on:click="startPay(row)">Pay</button>
                         <button type="button" class="btn btn-sm btn-light-danger" x-show="row.payment_status === 'unpaid' && row.status !== 'cancelled'" x-on:click="startRefund(row)">Cancel</button>
                         <button type="button" class="btn btn-sm btn-light-danger" x-show="['paid', 'partially_refunded'].includes(row.payment_status)" x-on:click="startRefund(row)">Refund</button>
                         <button type="button" class="btn btn-sm btn-light" x-on:click="reprint(row)">Receipt</button>
@@ -265,7 +266,8 @@
                     <div class="hstack gap-2 mb-2"><span class="flex-grow-1" x-text="line.name"></span>
                         <select class="form-select w-auto" x-bind:aria-label="`Refund how many ${line.name}`" x-model.number="line.quantity"><template x-for="n in line.left + 1" x-bind:key="n"><option x-bind:value="n - 1" x-bind:selected="n - 1 === line.quantity" x-text="n - 1"></option></template></select></div>
                 </template>
-                <div class="btn-group w-100 my-3" role="group" aria-label="Refund to"><button type="button" class="btn" x-bind:class="refund.method === 'cash' ? 'btn-primary' : 'btn-light'" x-on:click="refund.method = 'cash'">Cash from drawer</button><button type="button" class="btn" x-bind:class="refund.method === 'card' ? 'btn-primary' : 'btn-light'" x-on:click="refund.method = 'card'">Card machine</button></div>
+                <p class="alert alert-info my-3" x-show="refund.method === 'online'">This was paid online, so the money goes back to the customer's card.</p>
+                <div class="btn-group w-100 my-3" role="group" aria-label="Refund to" x-show="refund.method !== 'online'"><button type="button" class="btn" x-bind:class="refund.method === 'cash' ? 'btn-primary' : 'btn-light'" x-on:click="refund.method = 'cash'">Cash from drawer</button><button type="button" class="btn" x-bind:class="refund.method === 'card' ? 'btn-primary' : 'btn-light'" x-on:click="refund.method = 'card'">Card machine</button></div>
             </div></template>
             <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="was-prepared" x-model="refund.prepared"><label class="form-check-label" for="was-prepared">The food was already made (counts as wastage)</label></div>
             <input class="form-control mb-3" maxlength="200" placeholder="Reason" aria-label="Reason" x-model="refund.reason">

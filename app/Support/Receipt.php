@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\OrderType;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Shop;
@@ -24,7 +23,7 @@ final class Receipt
     /** @return array<string, mixed> money in pence */
     public static function for(Order $order): array
     {
-        $order->loadMissing(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant']);
+        $order->loadMissing(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online']);
         $pence = fn (?string $amount) => Decimal::toPence($amount ?? '0');
         $children = $order->items->whereNotNull('parent_id')->groupBy('parent_id');
         $refunded = RefundService::refundedQuantities($order);
@@ -43,7 +42,8 @@ final class Receipt
             'id' => $order->id,
             'uuid' => $order->client_uuid,
             'order_no' => $order->order_no,
-            'order_type' => $order->order_type === OrderType::EatIn ? 'Eat-In' : 'Takeaway',
+            'order_type' => $order->typeLabel(),
+            'online' => self::customer($order),
             'status' => $order->status->value,
             'payment_status' => $order->payment_status->value,
             'time' => local_time($order->placed_at),
@@ -67,6 +67,17 @@ final class Receipt
             'refunds' => $order->refunds->map(fn ($refund) => ['method' => $refund->method->value, 'amount' => $pence($refund->amount),
                 'time' => local_time($refund->created_at), 'reason' => $refund->reason])->all(),
         ];
+    }
+
+    /** @return array<string, mixed>|null who an online order is for */
+    private static function customer(Order $order): ?array
+    {
+        $online = $order->online;
+
+        return $online ? [
+            'name' => $online->customer_name, 'phone' => $online->customer_phone, 'address' => $online->isDelivery() ? $online->address() : null,
+            'delivery_notes' => $online->delivery_notes, 'due' => local_time($online->due_at, 'H:i'), 'by_card' => $online->payment_method === 'card',
+        ] : null;
     }
 
     /** @return array<string, mixed> */

@@ -3,22 +3,27 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\PosException;
+use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Refund;
 use App\Models\Shift;
 use App\Models\User;
+use App\Payments\GatewayFactory;
+use App\Payments\PaymentFailed;
 use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 
 class RefundService
 {
-    public function __construct(private InventoryService $inventory, private ShiftService $shifts) {}
+    public function __construct(private InventoryService $inventory, private ShiftService $shifts, private GatewayFactory $gateways) {}
 
     /**
      * Refunds whole units of order lines. Service fees go back only once everything is refunded.
+     * An order paid online is always refunded to the customer's card, whatever $method says.
      *
      * @param  array<int, int>  $quantities  units by top-level order line id
      * @param  bool  $prepared  true when the food was already made, so it counts as wastage
@@ -61,8 +66,9 @@ class RefundService
                 $vat = Decimal::toPence(bcsub($order->vat_amount, (string) $order->refunds()->sum('vat_amount'), 2));
             }
 
+            $online = OnlineOrder::lockForUpdate()->where('order_id', $order->id)->where('payment_state', 'captured')->first();
             $refund = Refund::create([
-                'shop_id' => $order->shop_id, 'order_id' => $order->id, 'shift_id' => $shift->id, 'method' => $method,
+                'shop_id' => $order->shop_id, 'order_id' => $order->id, 'shift_id' => $shift->id, 'method' => $online ? PaymentMethod::Online->value : $method,
                 'amount' => Decimal::fromPence($amount), 'vat_amount' => Decimal::fromPence($vat), 'reason' => $reason,
                 'returned_to_stock' => ! $prepared, 'items_json' => $details, 'created_by' => $cashier->id, 'approved_by' => $approver->id,
             ]);
@@ -74,12 +80,34 @@ class RefundService
                 $changes += ['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => $reason];
             }
             $order->update($changes);
+            if ($online) {
+                $this->refundOnline($online, $amount, $everything);
+            }
 
             return $refund;
         }, attempts: 3);
     }
 
-    /** Cancels a pay-later order that was never paid. */
+    /** The last step before saving, so nothing is recorded when the card company says no. */
+    private function refundOnline(OnlineOrder $online, int $amount, bool $everything): void
+    {
+        $before = Decimal::toPence((string) Refund::where('order_id', $online->order_id)->sum('amount')) - $amount;
+        $tip = $everything && ! $online->tip_refunded ? Decimal::toPence($online->tip_amount) : 0;
+        if ($amount + $tip === 0) {
+            return;
+        }
+        try {
+            // Trying again after a lost answer repeats this key, so the customer is refunded once.
+            $this->gateways->named($online->payment_gateway)->refund($online->payment_ref, $amount + $tip, "refund-{$online->token}-{$before}-{$amount}");
+        } catch (PaymentFailed $e) {
+            throw new PosException("Nothing was refunded. {$e->getMessage()}", 'refund_failed', 502);
+        }
+        if ($tip > 0) {
+            $online->update(['tip_refunded' => true]);
+        }
+    }
+
+    /** Cancels an order that was never paid. */
     public function cancel(Order $order, string $reason, bool $prepared, User $cashier): Order
     {
         return DB::transaction(function () use ($order, $reason, $prepared, $cashier) {
@@ -87,6 +115,11 @@ class RefundService
             if ($order->payment_status !== PaymentStatus::Unpaid || $order->status === OrderStatus::Cancelled) {
                 throw new PosException('Only an unpaid order can be cancelled. Refund a paid one.', 'not_cancellable', 409);
             }
+            $online = OnlineOrder::lockForUpdate()->where('order_id', $order->id)->where('payment_method', 'card')->whereNull('payment_error')->exists();
+            if ($online) {
+                throw new PosException('The card payment for this order is still being taken. Try again in a minute.', 'not_cancellable', 409);
+            }
+            // When taking the payment failed, OnlineOrderService::tend() releases the card after this.
             $this->inventory->returnForOrder($order, $cashier, "Cancelled: {$reason}", null, $prepared);
             $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
 

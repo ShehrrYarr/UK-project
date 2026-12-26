@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\OnlineOrderState;
+use App\Models\OnlineOrder;
 use App\Models\Shop;
 use App\Tenancy\TenantContext;
 
@@ -37,6 +39,20 @@ class StoreVisit
     public function choose(Shop $shop, string $service, ?string $postcode, ?array $quote): void
     {
         session([$this->key() => ['shop_id' => $shop->id, 'service' => $service, 'postcode' => $postcode, 'quote' => $quote]]);
+    }
+
+    /** Lets the storefront link back to an order that is still on its way. */
+    public function remember(OnlineOrder $online): void
+    {
+        session(['store-order.'.$this->context->tenantId() => $online->token]);
+    }
+
+    public function currentOrder(): ?OnlineOrder
+    {
+        $token = session('store-order.'.$this->context->tenantId());
+        $online = $token ? OnlineOrder::with(['shop', 'order'])->where('token', $token)->where('created_at', '>', now()->subHours(6))->first() : null;
+
+        return $online && $online->state !== OnlineOrderState::AwaitingPayment && ! (new TrackedOrder($online))->isFinished() ? $online : null;
     }
 
     private function key(): string

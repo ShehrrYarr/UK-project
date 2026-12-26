@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends ShopModel
 {
@@ -33,6 +34,16 @@ class Order extends ShopModel
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function typeLabel(): string
+    {
+        return match (true) {
+            $this->order_source === OrderSource::Delivery => 'Delivery',
+            $this->order_source === OrderSource::Online => 'Collection',
+            $this->order_type === OrderType::EatIn => 'Eat-In',
+            default => 'Takeaway',
+        };
     }
 
     /** Leaves out orders cancelled before payment; refunds are reported separately. */
@@ -66,6 +77,11 @@ class Order extends ShopModel
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class);
+    }
+
+    public function online(): HasOne
+    {
+        return $this->hasOne(OnlineOrder::class);
     }
 
     public function creator(): BelongsTo

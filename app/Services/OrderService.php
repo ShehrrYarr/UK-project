@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\PosException;
 use App\Models\MenuItem;
+use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\OrderFee;
 use App\Models\OrderItem;
@@ -68,11 +69,49 @@ class OrderService
             if ($order->payment_status !== PaymentStatus::Unpaid || $order->status === OrderStatus::Cancelled) {
                 throw new PosException('This order is already paid or cancelled.', 'not_payable', 409);
             }
+            if (OnlineOrder::where('order_id', $order->id)->where('payment_method', 'card')->exists()) {
+                throw new PosException('This order was paid by card online. The money is on its way.', 'not_payable', 409);
+            }
             $this->storePayments($order, $shift, $payments, $cashier, now()->toImmutable());
-            $order->update(['payment_status' => PaymentStatus::Paid]);
+            // An online order belongs to the shift that takes its money.
+            $order->update(['payment_status' => PaymentStatus::Paid, 'shift_id' => $order->shift_id ?? $shift->id]);
 
             return $order;
         });
+    }
+
+    /**
+     * Stores a priced order with its lines and fees. Call it inside a transaction, then deductStock().
+     *
+     * @param  array<string, mixed>  $attributes  everything except the money
+     * @param  array<string, mixed>  $priced  from OrderPricer
+     */
+    public function record(array $attributes, array $priced): Order
+    {
+        $order = Order::create($attributes + [
+            // A promo code is not one of the till's discounts, so it only leaves its name.
+            'discount_id' => is_int($priced['discount_id']) ? $priced['discount_id'] : null, 'discount_name' => $priced['discount_name'],
+            'subtotal' => Decimal::fromPence($priced['subtotal']), 'discount_amount' => Decimal::fromPence($priced['discount']), 'fee_amount' => Decimal::fromPence($priced['fees_total']),
+            'net_amount' => Decimal::fromPence($priced['net']), 'vat_amount' => Decimal::fromPence($priced['vat']), 'total_amount' => Decimal::fromPence($priced['total']),
+        ]);
+
+        foreach ($priced['lines'] as $line) {
+            $parent = $this->storeLine($order, $line);
+            foreach ($line['components'] as $component) {
+                $this->storeLine($order, $component, $parent->id);
+            }
+        }
+        foreach ($priced['fees'] as $fee) {
+            OrderFee::create(['shop_id' => $order->shop_id, 'order_id' => $order->id, 'service_fee_id' => $fee['id'], 'name' => $fee['name'], 'tax_rate' => Decimal::fromPence($fee['rate']),
+                'net_amount' => Decimal::fromPence($fee['net']), 'vat_amount' => Decimal::fromPence($fee['vat']), 'total_amount' => Decimal::fromPence($fee['gross'])]);
+        }
+
+        return $order;
+    }
+
+    public function deductStock(Order $order, ?User $user): void
+    {
+        $this->inventory->deductForOrder($order, $user);
     }
 
     private function find(Shop $shop, string $uuid): ?Order
@@ -114,34 +153,19 @@ class OrderService
 
         $late = $offline && $placedAt->lt(now()->subMinutes(self::KITCHEN_MINUTES));
         $businessDate = $placedAt->setTimezone(tenant_timezone())->toDateString();
-        $order = Order::create([
+        $order = $this->record([
             'shop_id' => $shop->id, 'shift_id' => $shift->id, 'client_uuid' => $data['uuid'],
             'order_no' => $this->freeNumber($shop, $businessDate, $data['order_no']), 'business_date' => $businessDate,
             'order_type' => $data['order_type'], 'status' => $late ? OrderStatus::Completed : OrderStatus::Pending,
             'payment_status' => $payLater ? PaymentStatus::Unpaid : PaymentStatus::Paid,
-            'prices_include_vat' => $catalog['prices_include_vat'],
-            'subtotal' => Decimal::fromPence($priced['subtotal']), 'discount_id' => $priced['discount_id'], 'discount_name' => $priced['discount_name'],
-            'discount_amount' => Decimal::fromPence($priced['discount']), 'fee_amount' => Decimal::fromPence($priced['fees_total']),
-            'net_amount' => Decimal::fromPence($priced['net']), 'vat_amount' => Decimal::fromPence($priced['vat']), 'total_amount' => Decimal::fromPence($priced['total']),
-            'kitchen_notes' => $data['notes'] ?? null, 'created_by' => $cashier->id, 'placed_at' => $placedAt,
+            'prices_include_vat' => $catalog['prices_include_vat'], 'kitchen_notes' => $data['notes'] ?? null, 'created_by' => $cashier->id, 'placed_at' => $placedAt,
             'synced_at' => $offline ? now() : null, 'completed_at' => $late ? $placedAt : null,
-        ]);
-
-        foreach ($priced['lines'] as $line) {
-            $parent = $this->storeLine($order, $line);
-            foreach ($line['components'] as $component) {
-                $this->storeLine($order, $component, $parent->id);
-            }
-        }
-        foreach ($priced['fees'] as $fee) {
-            OrderFee::create(['shop_id' => $shop->id, 'order_id' => $order->id, 'service_fee_id' => $fee['id'], 'name' => $fee['name'], 'tax_rate' => Decimal::fromPence($fee['rate']),
-                'net_amount' => Decimal::fromPence($fee['net']), 'vat_amount' => Decimal::fromPence($fee['vat']), 'total_amount' => Decimal::fromPence($fee['gross'])]);
-        }
+        ], $priced);
         if (! $payLater) {
             $this->storePayments($order, $shift, $data['payments'], $cashier, $placedAt, strict: $priced['total'] === $data['total']);
         }
 
-        $this->inventory->deductForOrder($order, $cashier);
+        $this->deductStock($order, $cashier);
         $this->shifts->includeLateSale($shift);
         $order->refresh();
         if ($review = array_filter($review)) {

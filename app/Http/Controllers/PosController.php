@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OnlineOrderState;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
 use App\Exceptions\PosException;
+use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Shift;
 use App\Models\Shop;
@@ -141,7 +143,7 @@ class PosController extends Controller
     public function orders(Request $request): JsonResponse
     {
         $search = addcslashes((string) $request->query('q', ''), '%_\\');
-        $orders = Order::with(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant'])
+        $orders = Order::with(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online'])
             ->when($search === '', fn ($query) => $query->where(fn ($query) => $query->where('business_date', now(tenant_timezone())->toDateString())
                 // An unpaid order stays in the list until someone deals with it.
                 ->orWhere(fn ($query) => $query->where('payment_status', PaymentStatus::Unpaid)->where('status', '!=', OrderStatus::Cancelled))))
@@ -149,6 +151,14 @@ class PosController extends Controller
             ->orderByRaw("payment_status = 'unpaid' and status <> 'cancelled' desc")->latest('placed_at')->limit(50)->get();
 
         return response()->json($orders->map(Receipt::for(...)));
+    }
+
+    /** Online orders that still need an answer, so the till can call someone over. */
+    public function onlineWaiting(): JsonResponse
+    {
+        $waiting = OnlineOrder::where('state', OnlineOrderState::Placed)->where('accept_by', '>', now());
+
+        return response()->json(['count' => $waiting->count(), 'latest' => (int) $waiting->max('id')]);
     }
 
     public function placeOrder(Request $request, OrderService $orders): JsonResponse

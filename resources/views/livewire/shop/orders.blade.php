@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\{OrderStatus, OrderType, PaymentStatus};
+use App\Enums\{OrderStatus, PaymentStatus};
 use App\Livewire\Concerns\{InteractsWithUi, WithTable};
 use App\Models\Order;
 use App\Support\Receipt;
@@ -65,8 +65,8 @@ new #[Title('Orders')] class extends Component
             <tr wire:key="{{ $order->id }}">
                 <td class="fw-medium">{{ $order->order_no }}</td>
                 <td>{{ local_time($order->placed_at) }}</td>
-                <td>{{ $order->order_type === \App\Enums\OrderType::EatIn ? 'Eat-In' : 'Takeaway' }}</td>
-                <td>{{ $order->creator?->name ?? '-' }}</td>
+                <td>{{ $order->typeLabel() }}</td>
+                <td>{{ $order->creator?->name ?? ($order->shift_id ? '-' : 'Online') }}</td>
                 <td class="text-wrap">
                     <x-ui.badge :color="$order->status === \App\Enums\OrderStatus::Cancelled ? 'danger' : 'info'">{{ Str::headline($order->status->value) }}</x-ui.badge>
                     <x-ui.badge :color="['paid' => 'success', 'unpaid' => 'danger'][$order->payment_status->value] ?? 'warning'">{{ $payments[$order->payment_status->value] }}</x-ui.badge>

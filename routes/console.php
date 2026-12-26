@@ -1,8 +1,6 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// The live server needs "php artisan schedule:run" every minute; see docs/DECISIONS.md.
+Schedule::command('online:tend')->everyMinute()->withoutOverlapping(5);

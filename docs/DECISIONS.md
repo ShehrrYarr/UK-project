@@ -108,3 +108,16 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - Postcodes are looked up with postcodes.io (free, no key) and cached for 90 days. Only the postcode is sent.
 - Distances are straight lines. A shop that lists postcodes keeps working when the lookup service is down.
 - Map tiles default to OpenStreetMap, which is for light use. Set `MAP_TILE_URL` to a provider before going live.
+
+### Orders and card payments
+
+- A checkout is stored in `online_orders`. Only when the shop accepts it does it become a row in `orders`, which deducts
+  stock and shows it in the kitchen. Online orders are numbered `W-0001` and up, per shop and day.
+- The server prices every basket again and refuses it when the total differs from what the customer saw.
+- Cards are reserved at checkout, charged on acceptance and released when an order is rejected or runs out of time.
+- Refunds are made at the till like any other, but always go back to the card. The tip goes back with a full refund.
+- `php artisan online:tend` closes orders that ran out of time and repeats card payments that were interrupted.
+  The live server must run `php artisan schedule:run` every minute.
+- Without Stripe keys, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
+  so the live server must have `APP_ENV=production`.
+- Stripe, courier and SMS keys are stored encrypted with `APP_KEY`. Keep that key safe: without it they must be entered again.

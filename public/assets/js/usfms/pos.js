@@ -115,6 +115,7 @@
         if (!this.bundle) this.problem = this.loggedOut ? 'Please log in again.' : 'This till needs a connection the first time it is opened.';
         await this.countWaiting();
         this.sync();
+        this.checkOnline();
         this.keepForOffline();
       },
       destroy() {
@@ -122,9 +123,22 @@
         window.removeEventListener('online', this.goOnline);
         window.removeEventListener('offline', this.goOffline);
       },
+      // Online orders waiting for someone to accept them.
+      online_waiting: 0,
+      online_latest: null,
+      async checkOnline() {
+        if (!this.$root.dataset.online || !this.online || this.loggedOut) return;
+        try {
+          const { count, latest } = await this.api('GET', '/online', null, { retry: false });
+          this.online_waiting = count;
+          if (latest > (this.online_latest ?? 0) && count) toast('A new online order is waiting.', 'info');
+          this.online_latest = Math.max(latest, this.online_latest ?? 0);
+        } catch { /* checked again shortly */ }
+      },
       ticks: 0,
       async tick() {
         this.ticks += 1;
+        this.checkOnline();
         if (this.waiting.length) await this.sync();
         // Every minute, or at once while offline to notice the connection returning.
         if (this.ticks % 4 === 0 || !this.online) await this.refresh();
@@ -496,7 +510,7 @@
           try {
             const receipt = cancelling
               ? await this.api('POST', `/orders/${order.id}/cancel`, body)
-              : await this.api('POST', `/orders/${order.id}/refund`, { ...body, shift_id: this.shift.id, method, items: items.map(({ id, quantity }) => ({ id, quantity: Number(quantity) })) });
+              : await this.api('POST', `/orders/${order.id}/refund`, { ...body, shift_id: this.shift.id, method: method === 'online' ? 'card' : method, items: items.map(({ id, quantity }) => ({ id, quantity: Number(quantity) })) });
             close('refund');
             if (cancelling) toast('Order cancelled.'); else this.showPaper(usfmsPrint.page(usfmsPrint.receipt(receipt)));
           } finally { this.refund.pin = ''; }

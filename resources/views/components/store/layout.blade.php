@@ -24,6 +24,9 @@
     <a class="skip" href="#main">Skip to content</a>
     <div x-data="store(@js($s->forBrowser()))" @if ($quiet) data-quiet @endif>
         @if ($s->content['announcement']) <p class="announcement">{{ $s->content['announcement'] }}</p> @endif
+        @if (! $s->preview && ! request()->routeIs('store.order') && $current = $s->visit->currentOrder())
+            <a class="order-strip" href="{{ route('store.order', ['token' => $current->token]) }}" wire:navigate>{{ (new \App\Support\TrackedOrder($current))->headline() }} <u>Follow your order</u></a>
+        @endif
         <x-store.header :$s />
         <main id="main">{{ $slot }}</main>
         <x-store.footer :$s />

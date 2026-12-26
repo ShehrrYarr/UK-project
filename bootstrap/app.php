@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(ServeBrandDomain::class);
 
+        // Signed by the sender instead.
+        $middleware->validateCsrfTokens(except: ['*/stripe/webhook']);
+
         $middleware->alias([
             'god' => EnsureGodMode::class,
             'tenant' => ResolveTenantFromSlug::class,

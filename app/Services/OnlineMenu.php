@@ -71,7 +71,7 @@ class OnlineMenu
     }
 
     /** @return array<int, true> only for shops that refuse sales when ingredients run out */
-    private function soldOut(Shop $shop, array $catalog): array
+    public function soldOut(Shop $shop, array $catalog): array
     {
         if (! $shop->block_out_of_stock) {
             return [];

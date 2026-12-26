@@ -15,7 +15,7 @@ new #[Title('Kitchen')] class extends Component
 
     public function with(TenantContext $context): array
     {
-        $orders = Order::with(['items', 'refunds'])
+        $orders = Order::with(['items', 'refunds', 'online'])
             ->where(fn ($q) => $q->whereIn('status', [OrderStatus::Pending, OrderStatus::Preparing, OrderStatus::Ready])
                 ->orWhere(fn ($q) => $q->where('status', OrderStatus::Completed)->where('completed_at', '>=', now()->subHour())))
             ->orderBy('placed_at')->orderBy('id')->get();
@@ -64,9 +64,10 @@ new #[Title('Kitchen')] class extends Component
                         <div class="card-header hstack justify-content-between gap-2 p-3">
                             <div>
                                 <div class="fs-4 fw-bold lh-1 mb-1">{{ $order->order_no }}</div>
-                                <x-ui.badge :color="$order->order_type === \App\Enums\OrderType::EatIn ? 'primary' : 'info'">{{ $order->order_type === \App\Enums\OrderType::EatIn ? 'Eat-In' : 'Takeaway' }}</x-ui.badge>
-                                @if ($order->payment_status === \App\Enums\PaymentStatus::Unpaid) <x-ui.badge color="danger">Not paid</x-ui.badge> @endif
+                                <x-ui.badge :color="['Eat-In' => 'primary', 'Takeaway' => 'info'][$order->typeLabel()] ?? 'success'">{{ $order->typeLabel() }}</x-ui.badge>
+                                @if ($order->payment_status === \App\Enums\PaymentStatus::Unpaid && $order->online?->payment_method !== 'card') <x-ui.badge color="danger">Not paid</x-ui.badge> @endif
                                 @if ($order->synced_at) <x-ui.badge color="warning">Paper ticket</x-ui.badge> @endif
+                                @if ($order->online) <div class="fw-medium mt-1">{{ $order->online->customer_name }}, {{ $order->online->isDelivery() ? 'due' : 'ready by' }} {{ local_time($order->online->due_at, 'H:i') }}</div> @endif
                             </div>
                             @if ($done)
                                 <span class="text-muted">{{ local_time($order->completed_at, 'H:i') }}</span>

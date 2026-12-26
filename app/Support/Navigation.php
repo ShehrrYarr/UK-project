@@ -105,6 +105,9 @@ class Navigation
         if ($user->role !== UserRole::Kitchen) {
             $service[] = ['POS', 'ri-computer-line', $to('pos')];
         }
+        if ($user->role !== UserRole::Kitchen && $this->context->tenant()->hasOnlineOrdering()) {
+            $service[] = ['Online orders', 'ri-shopping-bag-3-line', $to('online-orders')];
+        }
         $service[] = ['Kitchen', 'ri-restaurant-line', $to('kitchen')];
 
         $items = ['Service' => $service];

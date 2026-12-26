@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
@@ -47,6 +48,17 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Route::get('store-preview/{page?}', 'preview')->name('preview')->whereIn('page', ['front', 'menu'])->middleware('tenant.access:super_admin');
     });
 
+    Route::controller(StoreCheckoutController::class)->group(function () {
+        Route::get('checkout', 'page')->name('store.checkout');
+        Route::post('checkout', 'place')->name('store.checkout.place')->middleware('throttle:30,1');
+        Route::middleware('throttle:60,1')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
+            Route::get('order/{token}', 'track')->name('store.order');
+            Route::get('order/{token}/status', 'status')->name('store.order.status');
+            Route::post('order/{token}/test-payment', 'simulatePayment')->name('store.order.simulate');
+        });
+        Route::post('stripe/webhook', 'stripeWebhook')->name('store.stripe.webhook');
+    });
+
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
         Route::get('home', [SessionController::class, 'tenantHome'])->name('home');
         Volt::route('choose-shop', 'tenant.choose-shop')->name('choose-shop');
@@ -84,6 +96,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
                 Route::get('shifts/{shift}', 'shift')->whereNumber('shift');
                 Route::post('shifts/{shift}/cash', 'moveCash')->whereNumber('shift');
                 Route::post('shifts/{shift}/close', 'closeShift')->whereNumber('shift');
+                Route::get('online', 'onlineWaiting');
                 Route::get('orders', 'orders');
                 Route::post('orders', 'placeOrder');
                 Route::post('orders/{order}/pay', 'payOrder')->whereNumber('order');
@@ -91,6 +104,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
                 Route::post('orders/{order}/cancel', 'cancelOrder')->whereNumber('order');
             });
         });
+        Volt::route('online-orders', 'shop.online-orders')->name('online-orders')->middleware('tenant.access:super_admin,shop_admin,cashier');
         Volt::route('kitchen', 'shop.kitchen')->name('kitchen');
     });
 });

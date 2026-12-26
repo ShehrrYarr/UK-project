@@ -126,7 +126,7 @@ class StorePage
             'brand' => $this->tenant->slug, 'preview' => $this->preview, 'shop' => $shop, 'shops' => $this->shops, 'menu' => $this->menu,
             'service' => $this->visit->service(), 'postcode' => $this->visit->postcode(), 'quote' => $this->visit->quote(), 'csrf' => csrf_token(),
             'map' => ['tiles' => config('services.map.tiles'), 'attribution' => config('services.map.attribution'), 'files' => asset('assets/libs/leaflet')],
-            'urls' => ['near' => route('store.near'), 'choose' => route('store.choose'), 'menu' => route('store.menu'), 'checkout' => $this->preview ? '#' : url($this->tenant->slug.'/checkout')],
+            'urls' => ['near' => route('store.near'), 'choose' => route('store.choose'), 'menu' => route('store.menu'), 'checkout' => $this->preview ? '#' : route('store.checkout')],
         ];
     }
 

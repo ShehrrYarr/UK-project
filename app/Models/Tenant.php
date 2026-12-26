@@ -15,7 +15,7 @@ class Tenant extends Model
     /** First URL segments the platform uses itself. */
     public const RESERVED_SLUGS = [
         '_template', 'admin', 'api', 'assets', 'build', 'css', 'fonts', 'god', 'images', 'js',
-        'livewire', 'login', 'logout', 'public', 'storage', 'up', 'vendor',
+        'livewire', 'login', 'logout', 'public', 'storage', 'ufms', 'up', 'vendor',
     ];
 
     public const SLUG_PATTERN = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
@@ -50,6 +50,27 @@ class Tenant extends Model
         return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
     }
 
+    /** Tenants without a plan are unlimited. */
+    public function hasOnlineOrdering(): bool
+    {
+        return $this->plan === null || $this->plan->online_ordering;
+    }
+
+    /** The brand's public address: its own domain once that is live, otherwise /slug on the platform. */
+    public function address(string $path = ''): string
+    {
+        $path = trim($path, '/');
+        if (! $this->domain || ! $this->domain_live) {
+            return rtrim(config('app.url'), '/')."/{$this->slug}".($path === '' ? '' : "/{$path}");
+        }
+        // A local test domain has no certificate and shares the development server's port.
+        $root = app()->isLocal() && str_ends_with($this->domain, '.localhost')
+            ? 'http://'.$this->domain.':'.(parse_url((string) config('app.url'), PHP_URL_PORT) ?: 80)
+            : 'https://'.$this->domain;
+
+        return $root.'/'.$path;
+    }
+
     public static function isValidSlug(string $slug): bool
     {
         return preg_match(self::SLUG_PATTERN, $slug) === 1 && ! in_array($slug, self::RESERVED_SLUGS, true);
@@ -58,6 +79,7 @@ class Tenant extends Model
     protected function casts(): array
     {
         return [
+            'domain_live' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -18,6 +19,18 @@ class Shop extends TenantModel
             'block_out_of_stock' => 'boolean',
             'is_active' => 'boolean',
             'prep_minutes' => 'integer',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'online_enabled' => 'boolean',
+            'collection_enabled' => 'boolean',
+            'delivery_enabled' => 'boolean',
+            'pay_on_collection' => 'boolean',
+            'pay_on_delivery' => 'boolean',
+            'auto_accept' => 'boolean',
+            'accept_minutes' => 'integer',
+            'delivery_minutes' => 'integer',
+            'online_paused_until' => 'datetime',
+            'closed_dates' => 'array',
         ];
     }
 
@@ -34,6 +47,72 @@ class Shop extends TenantModel
     public function menuItems(): HasMany
     {
         return $this->hasMany(MenuItem::class);
+    }
+
+    public function hours(): HasMany
+    {
+        return $this->hasMany(ShopHours::class);
+    }
+
+    public function deliveryAreas(): HasMany
+    {
+        return $this->hasMany(DeliveryArea::class);
+    }
+
+    /** "collection" or "delivery" is switched on, whatever the time. */
+    public function offers(string $service): bool
+    {
+        return $this->is_active && $this->online_enabled && ($service === 'delivery' ? $this->delivery_enabled : $this->collection_enabled);
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->online_paused_until !== null && $this->online_paused_until->isFuture();
+    }
+
+    /** Customers can place this kind of order right now. */
+    public function isTaking(string $service): bool
+    {
+        return $this->offers($service) && ! $this->isPaused() && $this->isOpenFor($service);
+    }
+
+    public function isOpenFor(string $service, ?CarbonImmutable $at = null): bool
+    {
+        $at = ($at ?? CarbonImmutable::now())->setTimezone(tenant_timezone());
+
+        // Yesterday's hours can run past midnight.
+        foreach ([$at->startOfDay(), $at->subDay()->startOfDay()] as $day) {
+            if (($open = $this->openingOn($service, $day)) && $at->gte($open[0]) && $at->lt($open[1])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function nextOpening(string $service, ?CarbonImmutable $at = null): ?CarbonImmutable
+    {
+        $at = ($at ?? CarbonImmutable::now())->setTimezone(tenant_timezone());
+        for ($i = 0; $i <= 14; $i++) {
+            if (($open = $this->openingOn($service, $at->startOfDay()->addDays($i))) && $open[0]->gt($at)) {
+                return $open[0];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null local opening and closing times for that calendar day */
+    private function openingOn(string $service, CarbonImmutable $day): ?array
+    {
+        $row = $this->hours->first(fn (ShopHours $row) => $row->service === $service && $row->weekday === $day->isoWeekday());
+        if ($row === null || in_array($day->toDateString(), $this->closed_dates ?? [], true)) {
+            return null;
+        }
+        $opens = $day->setTimeFromTimeString($row->opens);
+        $closes = $day->setTimeFromTimeString($row->closes);
+
+        return [$opens, $closes->lte($opens) ? $closes->addDay() : $closes];
     }
 
     public function tills(): HasMany

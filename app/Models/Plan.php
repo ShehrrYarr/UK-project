@@ -14,6 +14,7 @@ class Plan extends Model
         return [
             'max_shops' => 'integer',
             'max_users' => 'integer',
+            'online_ordering' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

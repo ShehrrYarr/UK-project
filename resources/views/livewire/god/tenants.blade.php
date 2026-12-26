@@ -82,10 +82,15 @@ new #[Title('Tenants')] class extends Component
 
     public function save(TenantProvisioner $provisioner, TenantContext $context): void
     {
+        // Accepts what people paste: https://www.BurgerKing.com/ becomes burgerking.com
+        $this->form['domain'] = preg_replace('#^(https?://)?(www\.)?|[/?\#].*$#', '', Str::lower(trim($this->form['domain'])));
         $this->validate([
             'form.name' => 'required|string|max:255',
             'form.slug' => ['required', 'string', 'max:100', 'unique:tenants,slug,'.($this->editing ?? 'NULL'),
                 fn ($attribute, $value, $fail) => Tenant::isValidSlug($value) ?: $fail('Use lower-case letters, numbers and single dashes. Some words, such as "god", are reserved.')],
+            'form.domain' => ['nullable', 'max:255', 'regex:/^(?!\d+(\.\d+){3}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/', 'unique:tenants,domain,'.($this->editing ?? 'NULL'),
+                'not_in:'.parse_url((string) config('app.url'), PHP_URL_HOST)],
+            'form.domain_live' => ['boolean', fn ($attribute, $value, $fail) => $value && ! $this->form['domain'] ? $fail('Enter the domain first.') : null],
             'form.plan_id' => 'nullable|exists:plans,id',
             'form.vat_number' => ['nullable', 'regex:/^(GB)?\s?(\d{3}\s?\d{4}\s?\d{2}(\s?\d{3})?)$/i'],
             'form.email' => 'nullable|email|max:255',
@@ -97,8 +102,8 @@ new #[Title('Tenants')] class extends Component
             'owner.name' => 'required|string|max:255',
             'owner.email' => 'required|email|max:255',
             'owner.password' => [$this->editing ? 'nullable' : 'required', Password::min(8)],
-        ], ['form.vat_number.regex' => 'Enter a UK VAT number, such as GB 123 4567 89.'], [
-            'form.name' => 'business name', 'form.slug' => 'login address', 'form.email' => 'email',
+        ], ['form.vat_number.regex' => 'Enter a UK VAT number, such as GB 123 4567 89.', 'form.domain.regex' => 'Enter a domain name, such as burgerking.com.', 'form.domain.not_in' => 'That is the platform\'s own address.'], [
+            'form.name' => 'business name', 'form.slug' => 'login address', 'form.email' => 'email', 'form.domain' => 'domain',
             'owner.name' => 'owner name', 'owner.email' => 'owner email', 'owner.password' => 'owner password',
         ]);
 
@@ -154,7 +159,7 @@ new #[Title('Tenants')] class extends Component
         $this->editing = null;
         $this->logo = null;
         $this->form = [
-            'name' => '', 'slug' => '', 'plan_id' => '', 'vat_number' => '', 'email' => '', 'phone' => '',
+            'name' => '', 'slug' => '', 'domain' => '', 'domain_live' => false, 'plan_id' => '', 'vat_number' => '', 'email' => '', 'phone' => '',
             'address' => '', 'currency' => 'GBP', 'is_active' => true,
         ];
         $this->owner = ['name' => '', 'email' => '', 'password' => ''];
@@ -182,7 +187,10 @@ new #[Title('Tenants')] class extends Component
                     <div class="fw-medium">{{ $tenant->name }}</div>
                     <div class="text-muted fs-12">{{ $tenant->vat_number ? 'VAT '.$tenant->vat_number : 'No VAT number' }}</div>
                 </td>
-                <td><a href="{{ url($tenant->slug.'/login') }}" target="_blank">/{{ $tenant->slug }}/login</a></td>
+                <td>
+                    <a href="{{ url($tenant->slug.'/login') }}" target="_blank">/{{ $tenant->slug }}/login</a>
+                    @if ($tenant->domain) <div class="text-muted fs-12">{{ $tenant->domain }}{{ $tenant->domain_live ? '' : ' (not live yet)' }}</div> @endif
+                </td>
                 <td>{{ $tenant->plan?->name ?? 'Unlimited' }}</td>
                 <td>{{ $tenant->shops_count }}{{ $tenant->plan?->max_shops ? ' / '.$tenant->plan->max_shops : '' }}</td>
                 <td>{{ $tenant->users_count }}{{ $tenant->plan?->max_users ? ' / '.$tenant->plan->max_users : '' }}</td>
@@ -219,6 +227,8 @@ new #[Title('Tenants')] class extends Component
             <x-ui.input col="col-md-6 mb-4" label="Business name" model="form.name" live required />
             <x-ui.input col="col-md-6 mb-4" label="Login address" model="form.slug" prefix="/" suffix="/login" required
                 :hint="$editing ? 'Changing this breaks bookmarks to the old address.' : null" />
+            <x-ui.input col="col-md-6 mb-4" label="Own domain" model="form.domain" placeholder="burgerking.com" hint="Point the domain's DNS at this server and add its HTTPS certificate first." />
+            <div class="col-md-6 pt-md-7"><x-ui.switch label="Domain is live" model="form.domain_live" hint="Sends everyone from the login address above to the domain." /></div>
             <x-ui.input col="col-md-6 mb-4" label="VAT number" model="form.vat_number" placeholder="GB 123 4567 89" />
             <x-ui.select col="col-md-6 mb-4" label="Plan" model="form.plan_id" :options="$plans" placeholder="Unlimited" />
             <x-ui.input col="col-md-6 mb-4" label="Contact email" model="form.email" type="email" />

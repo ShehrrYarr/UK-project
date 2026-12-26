@@ -72,3 +72,39 @@ Tests use a separate `usfms_testing` database, which is wiped on every run.
     php artisan test
 
 To run files side by side, give each process its own `DB_DATABASE` and `VIEW_COMPILED_PATH`.
+
+## Online ordering
+
+Agreed with the owner on 27 December 2026.
+
+| Area | Decision |
+|---|---|
+| Orders | Collection and delivery, as soon as possible only. Each shop switches either on or off |
+| Choosing a shop | Browser location, postcode or picking by hand, from a list and map, nearest first |
+| Delivery area | Each shop uses distance bands or postcodes, each with a fee and a minimum order |
+| Delivery | Own drivers (Driver role; staff can update orders too) and Uber Direct with the brand's own keys |
+| Payment | Card through the brand's own Stripe account; each shop can also allow paying in person |
+| Customers | Guest checkout with an optional account |
+| Menu | The shop's own menu at its takeaway price; an item can be hidden online or have an online price |
+| New orders | Each shop accepts automatically or by hand |
+| Updates | Tracking page and email; SMS when the brand adds its own Twilio keys |
+| Extras | Promo codes, reviews, driver tips, and loyalty points shared by a brand's shops (online only) |
+| Design | Seven templates with their own front page and menu; basket, checkout and tracking are shared |
+| Control | Online ordering is part of a GOD plan. Tenants without a plan have everything |
+
+The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi.
+
+### Addresses
+
+- On the platform a brand lives at `/{slug}`. GOD can give it a domain. Once "Domain is live" is on, `/{slug}/...`
+  redirects there, and `burgerking.com/...` serves the storefront and every login of that brand.
+- `ServeBrandDomain` does this by adding the slug to the incoming path and leaving it out of every link, so
+  routes and controllers only know one form. The GOD panel does not exist on a brand's domain.
+- Impersonation stays on the platform address, because that is where the GOD session is.
+- The app can run in a subfolder such as `/ufms`. `/ufms` itself is kept for a demo page, to be built later.
+
+### Locations
+
+- Postcodes are looked up with postcodes.io (free, no key) and cached for 90 days. Only the postcode is sent.
+- Distances are straight lines. A shop that lists postcodes keeps working when the lookup service is down.
+- Map tiles default to OpenStreetMap, which is for light use. Set `MAP_TILE_URL` to a provider before going live.

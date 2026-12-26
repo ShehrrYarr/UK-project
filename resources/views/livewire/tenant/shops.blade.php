@@ -2,6 +2,8 @@
 
 use App\Livewire\Concerns\{InteractsWithUi, WithTable};
 use App\Models\{Shop, Till};
+use App\Exceptions\PostcodeLookupFailed;
+use App\Services\PostcodeLookup;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -41,7 +43,7 @@ new #[Title('Shops')] class extends Component
         $this->openModal('shop');
     }
 
-    public function save(TenantContext $context): void
+    public function save(TenantContext $context, PostcodeLookup $postcodes): void
     {
         $this->form['code'] = strtoupper(trim($this->form['code']));
         $this->form['postcode'] = strtoupper(trim($this->form['postcode']));
@@ -61,6 +63,21 @@ new #[Title('Shops')] class extends Component
         }
 
         $data = array_map(fn ($value) => $value === '' ? null : $value, $this->form);
+        $shop = $this->editing ? Shop::findOrFail($this->editing) : null;
+        if ($data['postcode'] && ($shop?->postcode !== $data['postcode'] || $shop->latitude === null)) {
+            try {
+                $place = $postcodes->find($data['postcode']);
+                if ($place === null) {
+                    $this->addError('form.postcode', 'That postcode does not exist.');
+
+                    return;
+                }
+                $data += ['latitude' => $place['lat'], 'longitude' => $place['lng']];
+            } catch (PostcodeLookupFailed) {
+                // The shop is still saved; its location can be set later under Online ordering.
+                $data += ['latitude' => null, 'longitude' => null];
+            }
+        }
         DB::transaction(function () use ($data) {
             if ($this->editing) {
                 Shop::findOrFail($this->editing)->update($data);
@@ -107,7 +124,7 @@ new #[Title('Shops')] class extends Component
             <x-ui.input col="col-sm-6 mb-4" label="Phone" model="form.phone" />
         </div>
         <x-ui.textarea label="Address" model="form.address" hint="Printed on VAT receipts." />
-        <x-ui.input label="Postcode" model="form.postcode" placeholder="NW1 8AB" />
+        <x-ui.input label="Postcode" model="form.postcode" placeholder="NW1 8AB" hint="Also sets the shop's location for customers ordering online." />
         <x-ui.switch label="Active" model="form.is_active" hint="Staff cannot open an inactive shop." />
     </x-ui.modal>
 </div>

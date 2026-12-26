@@ -4,8 +4,8 @@
  */
 const PAGES = 'usfms-pos-pages';
 const ASSETS = 'usfms-pos-assets';
-const isPos = (url) => /^\/[^/]+\/shops\/\d+\/pos$/.test(url.pathname);
-const isAsset = (url) => /^\/(assets|fonts|livewire|storage|vendor)\//.test(url.pathname) && !/\/livewire\/(update|upload-file|preview-file)/.test(url.pathname);
+const isPos = (url) => /^(\/[^/]+){0,2}\/shops\/\d+\/pos$/.test(url.pathname);
+const isAsset = (url) => /^(\/[^/]+)?\/(assets|fonts|livewire|storage|vendor)\//.test(url.pathname) && !/\/livewire\/(update|upload-file|preview-file)/.test(url.pathname);
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

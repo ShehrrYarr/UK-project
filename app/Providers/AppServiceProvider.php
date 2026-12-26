@@ -14,9 +14,11 @@ use App\Models\StockTransfer;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantContext;
+use Composer\CaBundle\CaBundle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
@@ -33,6 +35,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Model::shouldBeStrict(! $this->app->isProduction());
+
+        // PHP on Windows often has no list of trusted certificates, which breaks every HTTPS call.
+        Http::globalOptions(['verify' => CaBundle::getSystemCaRootBundlePath()]);
 
         // Short names in the ledger, so renaming a class never breaks old rows.
         Relation::enforceMorphMap([

@@ -130,7 +130,7 @@ class GodModeTest extends TestCase
         session(['url.intended' => url('/other-brand/dashboard')]);
 
         Volt::test('tenant.login')->set('email', 'owner@example.com')->set('password', 'secret-password')
-            ->call('login')->assertRedirect(url('/grill-house'));
+            ->call('login')->assertRedirect(url('/grill-house/home'));
         $this->assertSame(0, Shop::count());
     }
 }

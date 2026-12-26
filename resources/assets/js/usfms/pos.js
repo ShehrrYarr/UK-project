@@ -133,7 +133,7 @@
         navigator.storage?.persist?.();
         if (!('serviceWorker' in navigator)) return;
         try {
-          await navigator.serviceWorker.register('/pos-sw.js');
+          await navigator.serviceWorker.register(`${this.$root.dataset.root}/pos-sw.js`);
           const worker = (await navigator.serviceWorker.ready).active;
           const files = performance.getEntriesByType('resource').map((entry) => entry.name);
           const pictures = (this.bundle?.menu.items || []).map((item) => item.image).filter(Boolean);

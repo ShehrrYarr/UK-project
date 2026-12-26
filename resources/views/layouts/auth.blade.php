@@ -34,7 +34,7 @@
             </div>
         </div>
     </div>
-    @livewireScripts
+    {!! livewire_scripts() !!}
 </body>
 
 </html>

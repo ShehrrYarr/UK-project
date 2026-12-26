@@ -6,11 +6,12 @@ use App\Http\Controllers\SessionController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
-Route::redirect('/', '/god/login');
+// Kept for the platform's demo and instructions page.
+Route::get('/', fn () => redirect('/god/login'));
 
 // Herozi demo pages, kept as a developer reference. Never available outside local.
 if (app()->environment('local')) {
-    Route::redirect('/_template', '/_template/index');
+    Route::get('/_template', fn () => redirect('/_template/index'));
     Route::get('/_template/{page}', [DashboardController::class, 'index'])->where('page', '[A-Za-z0-9\-]+');
 }
 
@@ -19,7 +20,7 @@ Route::prefix('god')->name('god.')->group(function () {
     Volt::route('login', 'god.login')->name('login');
 
     Route::middleware('god')->group(function () {
-        Route::redirect('/', '/god/dashboard');
+        Route::get('/', fn () => redirect('/god/dashboard'));
         Volt::route('dashboard', 'god.dashboard')->name('dashboard');
         Volt::route('tenants', 'god.tenants')->name('tenants');
         Volt::route('plans', 'god.plans')->name('plans');
@@ -32,9 +33,10 @@ Route::prefix('god')->name('god.')->group(function () {
 // ---- Tenants: /{tenant_slug}/... ----
 Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     Volt::route('login', 'tenant.login')->name('tenant.login');
+    Route::get('/', fn () => redirect()->route('tenant.login'))->name('store.home');
 
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
-        Route::get('/', [SessionController::class, 'tenantHome'])->name('home');
+        Route::get('home', [SessionController::class, 'tenantHome'])->name('home');
         Volt::route('choose-shop', 'tenant.choose-shop')->name('choose-shop');
         Route::post('logout', [SessionController::class, 'tenantLogout'])->name('logout');
     });
@@ -56,6 +58,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
                 Volt::route($page, "shop.{$page}")->name($page);
             }
             Volt::route('taxes', 'tenant.taxes')->name('taxes');
+            Volt::route('online', 'shop.online')->name('online');
             Volt::route('menu/{item}', 'shop.menu-item')->name('menu-item')->where('item', 'new|[0-9]+');
         });
 

@@ -38,7 +38,7 @@
     @if (session('toast'))
         <div x-data x-init="usfms.toast(@js(session('toast')))"></div>
     @endif
-    @livewireScripts
+    {!! livewire_scripts() !!}
 </body>
 
 </html>

@@ -122,6 +122,7 @@ class Navigation
                     ['Transfers', 'ri-truck-line', $to('transfers')],
                 ],
                 'Set up' => [
+                    ...($this->context->tenant()->hasOnlineOrdering() ? [['Online ordering', 'ri-global-line', $to('online')]] : []),
                     ['Staff', 'ri-team-line', $to('staff')],
                     ['Taxes and fees', 'ri-percent-line', $to('taxes')],
                     ['Tills and settings', 'ri-settings-3-line', $to('settings')],

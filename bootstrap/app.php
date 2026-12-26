@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureGodMode;
 use App\Http\Middleware\EnsureShopAccess;
 use App\Http\Middleware\EnsureTenantAccess;
 use App\Http\Middleware\ResolveTenantFromSlug;
+use App\Http\Middleware\ServeBrandDomain;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prepend(ServeBrandDomain::class);
+
         $middleware->alias([
             'god' => EnsureGodMode::class,
             'tenant' => ResolveTenantFromSlug::class,

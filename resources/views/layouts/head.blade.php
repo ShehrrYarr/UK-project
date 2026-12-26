@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="{{ asset('assets/libs/choices.js/public/assets/styles/choices.min.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/libs/simplebar/simplebar.min.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/libs/air-datepicker/air-datepicker.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/libs/leaflet/leaflet.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/icons.min.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/libs/sweetalert2/sweetalert2.min.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}" id="bootstrap-style">
@@ -23,6 +24,7 @@
 <script defer src="{{ asset('assets/libs/choices.js/public/assets/scripts/choices.min.js') }}"></script>
 <script defer src="{{ asset('assets/libs/air-datepicker/air-datepicker.js') }}"></script>
 <script defer src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
+<script defer src="{{ asset('assets/libs/leaflet/leaflet.js') }}"></script>
 @foreach (['app', 'pricing', 'print', 'pos'] as $script)
     <script defer src="{{ asset("assets/js/usfms/{$script}.js") }}?v={{ filemtime(public_path("assets/js/usfms/{$script}.js")) }}"></script>
 @endforeach

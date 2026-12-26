@@ -219,6 +219,30 @@
       },
     }));
 
+    // A Leaflet map with one pin that can be dragged to the shop's front door.
+    Alpine.data('shopPin', (lat, lng, tiles, attribution) => ({
+      lat, lng, map: null, pin: null,
+      init() {
+        const at = () => (this.lat && this.lng ? [Number(this.lat), Number(this.lng)] : null);
+        this.map = L.map(this.$refs.map, { scrollWheelZoom: false }).setView(at() || [54.2, -2.8], at() ? 16 : 5);
+        L.tileLayer(tiles, { attribution, maxZoom: 19 }).addTo(this.map);
+        const place = (point) => {
+          if (!this.pin) {
+            this.pin = L.marker(point, { draggable: true, alt: 'Shop location' }).addTo(this.map);
+            this.pin.on('dragend', () => this.keep(this.pin.getLatLng()));
+          }
+          this.pin.setLatLng(point);
+        };
+        if (at()) place(at());
+        this.map.on('click', (e) => this.keep(e.latlng));
+        this.$watch('lat', () => this.$nextTick(() => { if (at()) { place(at()); this.map.setView(at(), Math.max(this.map.getZoom(), 15)); } }));
+        this.resize = new ResizeObserver(() => this.map.invalidateSize());
+        this.resize.observe(this.$refs.map);
+      },
+      keep(point) { this.lng = Number(point.lng.toFixed(6)); this.lat = Number(point.lat.toFixed(6)); },
+      destroy() { this.resize?.disconnect(); this.map?.remove(); },
+    }));
+
     Alpine.data('chart', (options) => ({
       chart: null,
       init() {

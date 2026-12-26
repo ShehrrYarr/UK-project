@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'postcodes' => [
+        'url' => env('POSTCODES_URL', 'https://api.postcodes.io'),
+    ],
+
+    // OpenStreetMap's own tiles are for light use only. Set a provider such as MapTiler before going live.
+    'map' => [
+        'tiles' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+        'attribution' => env('MAP_ATTRIBUTION', '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'),
+    ],
+
 ];

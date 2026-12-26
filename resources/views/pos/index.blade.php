@@ -1,5 +1,5 @@
 @component('layouts.app', ['title' => 'POS'])
-<div x-data="pos(@js(route('shop.pos', ['shop' => $shop->id], false)))" x-on:keydown.window.slash="if (! ['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName)) { $event.preventDefault(); $refs.search?.focus(); }">
+<div data-root="{{ request()->getBaseUrl() }}" x-data="pos(@js(parse_url(route('shop.pos', ['shop' => $shop->id]), PHP_URL_PATH)))" x-on:keydown.window.slash="if (! ['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName)) { $event.preventDefault(); $refs.search?.focus(); }">
     {{-- Status bar --}}
     <div class="hstack flex-wrap gap-2 mb-3">
         <h4 class="mb-0 fw-semibold me-2">{{ $shop->name }}</h4>

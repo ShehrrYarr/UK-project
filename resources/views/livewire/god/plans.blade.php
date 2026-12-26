@@ -17,6 +17,8 @@ new #[Title('Plans')] class extends Component
 
     public string $max_users = '';
 
+    public bool $online_ordering = true;
+
     public bool $is_active = true;
 
     public function with(): array
@@ -26,11 +28,12 @@ new #[Title('Plans')] class extends Component
 
     public function edit(?int $id = null): void
     {
-        $plan = $id ? Plan::findOrFail($id) : new Plan(['is_active' => true]);
+        $plan = $id ? Plan::findOrFail($id) : new Plan(['is_active' => true, 'online_ordering' => true]);
         $this->editing = $id;
         $this->name = $plan->name ?? '';
         $this->max_shops = (string) ($plan->max_shops ?? '');
         $this->max_users = (string) ($plan->max_users ?? '');
+        $this->online_ordering = $plan->online_ordering;
         $this->is_active = $plan->is_active;
         $this->openModal('plan');
     }
@@ -41,6 +44,7 @@ new #[Title('Plans')] class extends Component
             'name' => 'required|string|max:100|unique:plans,name,'.($this->editing ?? 'NULL'),
             'max_shops' => 'nullable|integer|min:1|max:100000',
             'max_users' => 'nullable|integer|min:1|max:100000',
+            'online_ordering' => 'boolean',
             'is_active' => 'boolean',
         ]);
         $data['max_shops'] = $data['max_shops'] ?: null;
@@ -69,12 +73,13 @@ new #[Title('Plans')] class extends Component
     </x-ui.header>
 
     <x-ui.table title="Plans" :rows="$plans" empty="No plans yet. Tenants without a plan are unlimited.">
-        <x-slot:head><th>Name</th><th>Shops allowed</th><th>Users allowed</th><th>Tenants</th><th>Status</th><th></th></x-slot:head>
+        <x-slot:head><th>Name</th><th>Shops allowed</th><th>Users allowed</th><th>Online ordering</th><th>Tenants</th><th>Status</th><th></th></x-slot:head>
         @foreach ($plans as $plan)
             <tr wire:key="{{ $plan->id }}">
                 <td class="fw-medium">{{ $plan->name }}</td>
                 <td>{{ $plan->max_shops ?? 'Unlimited' }}</td>
                 <td>{{ $plan->max_users ?? 'Unlimited' }}</td>
+                <td>{{ $plan->online_ordering ? 'Included' : 'Not included' }}</td>
                 <td>{{ $plan->tenants_count }}</td>
                 <td><x-ui.status :active="$plan->is_active" /></td>
                 <td class="text-end">
@@ -91,6 +96,7 @@ new #[Title('Plans')] class extends Component
             <x-ui.input col="col-sm-6 mb-4" label="Shops allowed" model="max_shops" type="number" min="1" hint="Leave empty for unlimited." />
             <x-ui.input col="col-sm-6 mb-4" label="Users allowed" model="max_users" type="number" min="1" hint="Leave empty for unlimited." />
         </div>
+        <x-ui.switch label="Include online ordering" model="online_ordering" hint="Without it, the brand's address shows only its staff login." />
         <x-ui.switch label="Active" model="is_active" />
     </x-ui.modal>
 </div>

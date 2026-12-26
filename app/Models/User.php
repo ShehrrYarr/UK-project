@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToTenant;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -35,6 +36,14 @@ class User extends Authenticatable
     public function shops(): BelongsToMany
     {
         return $this->belongsToMany(Shop::class, 'shop_user')->withTimestamps();
+    }
+
+    /** @return Collection<int, Shop> active shops this user may open */
+    public function accessibleShops(): Collection
+    {
+        $query = $this->role === UserRole::SuperAdmin ? Shop::query() : $this->shops();
+
+        return $query->where('shops.is_active', true)->orderBy('shops.name')->get();
     }
 
     public function assignToShop(Shop $shop): void

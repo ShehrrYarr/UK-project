@@ -1,11 +1,48 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\SessionController;
 use Illuminate\Support\Facades\Route;
+use Livewire\Volt\Volt;
+
+Route::redirect('/', '/god/login');
 
 // Herozi demo pages, kept as a developer reference. Never available outside local.
 if (app()->environment('local')) {
-    Route::redirect('/', '/_template/index');
     Route::redirect('/_template', '/_template/index');
     Route::get('/_template/{page}', [DashboardController::class, 'index'])->where('page', '[A-Za-z0-9\-]+');
 }
+
+// ---- GOD Mode ----
+Route::prefix('god')->name('god.')->group(function () {
+    Volt::route('login', 'god.login')->name('login');
+
+    Route::middleware('god')->group(function () {
+        Route::redirect('/', '/god/dashboard');
+        Volt::route('dashboard', 'god.dashboard')->name('dashboard');
+        Volt::route('tenants', 'god.tenants')->name('tenants');
+        Volt::route('plans', 'god.plans')->name('plans');
+        Route::post('tenants/{tenant}/impersonate', [SessionController::class, 'impersonate'])->name('impersonate')->whereNumber('tenant');
+        Route::post('impersonation/exit', [SessionController::class, 'stopImpersonating'])->name('impersonate.exit');
+        Route::post('logout', [SessionController::class, 'godLogout'])->name('logout');
+    });
+});
+
+// ---- Tenants: /{tenant_slug}/... ----
+Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
+    Volt::route('login', 'tenant.login')->name('tenant.login');
+
+    Route::middleware('tenant.access')->name('tenant.')->group(function () {
+        Route::get('/', [SessionController::class, 'tenantHome'])->name('home');
+        Volt::route('choose-shop', 'tenant.choose-shop')->name('choose-shop');
+        Route::post('logout', [SessionController::class, 'tenantLogout'])->name('logout');
+    });
+
+    Route::middleware('tenant.access:super_admin')->name('tenant.')->group(function () {
+        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports'] as $page) {
+            Volt::route($page, "tenant.{$page}")->name($page);
+        }
+        Volt::route('purchases/{purchase}', 'tenant.purchase-form')->name('purchase')->where('purchase', 'new|[0-9]+');
+        Volt::route('transfers/{transfer}', 'tenant.transfer-form')->name('transfer')->where('transfer', 'new|[0-9]+');
+    });
+});

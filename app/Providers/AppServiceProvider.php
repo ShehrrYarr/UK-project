@@ -26,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // scoped: reset between requests and queued jobs, so a tenant never carries over.
         $this->app->scoped(TenantContext::class);
+
+        require_once app_path('helpers.php');
     }
 
     public function boot(): void

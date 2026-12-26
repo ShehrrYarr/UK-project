@@ -31,6 +31,11 @@ class Tenant extends Model
         });
     }
 
+    public function logoUrl(): ?string
+    {
+        return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
+    }
+
     public static function isValidSlug(string $slug): bool
     {
         return preg_match(self::SLUG_PATTERN, $slug) === 1 && ! in_array($slug, self::RESERVED_SLUGS, true);

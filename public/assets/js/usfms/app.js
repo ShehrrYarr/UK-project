@@ -1,0 +1,182 @@
+/*
+ * Connects Herozi's bundled plugins to Livewire.
+ *
+ * Herozi starts its plugins once, on DOMContentLoaded. With wire:navigate the page
+ * body is swapped without a reload, so plugins are started here through Alpine,
+ * which runs for every element that appears and cleans up when it goes away.
+ */
+(() => {
+  if (window.usfms) return;
+  window.usfms = {};
+
+  // layout.js calls these; they normally come from Herozi's sidebar.js, which
+  // cannot be loaded twice. Active links are handled by wire:current instead.
+  window.findActiveMenu = window.findActiveMenu || (() => {});
+  window.dropdownInit = window.dropdownInit || (() => {});
+
+  // ---- Toasts and confirmations (SweetAlert2) ----
+  window.usfms.toast = (message, type = 'success') => Swal.fire({
+    toast: true, position: 'top-end', icon: type, title: message, showConfirmButton: false,
+    timer: type === 'error' ? 6000 : 3000, timerProgressBar: true,
+  });
+
+  window.usfms.confirm = async (text, { title = 'Are you sure?', button = 'Yes, continue', icon = 'warning' } = {}) => {
+    const result = await Swal.fire({
+      title, text, icon, showCancelButton: true, confirmButtonText: button, cancelButtonText: 'Cancel',
+      customClass: { confirmButton: 'btn btn-primary me-2', cancelButton: 'btn btn-light' }, buttonsStyling: false,
+    });
+    return result.isConfirmed;
+  };
+
+  window.addEventListener('toast', (e) => window.usfms.toast(e.detail.message, e.detail.type));
+
+  // ---- Modals (Bootstrap) ----
+  const modal = (id) => {
+    const el = document.getElementById(id);
+    return el ? bootstrap.Modal.getOrCreateInstance(el) : null;
+  };
+  window.addEventListener('open-modal', (e) => modal(e.detail.id)?.show());
+  window.addEventListener('close-modal', (e) => modal(e.detail.id)?.hide());
+
+  // An open modal's backdrop lives on <body> and would survive a page swap.
+  document.addEventListener('livewire:navigating', () => {
+    document.querySelectorAll('.modal.show, .offcanvas.show').forEach((el) => {
+      (bootstrap.Modal.getInstance(el) || bootstrap.Offcanvas.getInstance(el))?.dispose();
+      el.classList.remove('show');
+    });
+    document.querySelectorAll('.modal-backdrop, .offcanvas-backdrop').forEach((el) => el.remove());
+    document.querySelectorAll('.tooltip').forEach((el) => el.remove());
+    document.body.classList.remove('modal-open');
+    document.body.removeAttribute('style');
+  });
+
+  // Theme and layout live on <html>; put them back after a page swap.
+  document.addEventListener('livewire:navigated', () => {
+    if (!window.ATTRIBUTES || window.DEFAULT_VALUES.AUTH_LAYOUT) return;
+    Object.values(window.ATTRIBUTES).forEach((attribute) => {
+      let value = sessionStorage.getItem(attribute);
+      if (attribute === 'AUTH_LAYOUT' || !value) return;
+      if (attribute === 'data-bs-theme' && value === 'auto') {
+        value = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute(attribute, value);
+    });
+  });
+
+  // Delegated, so these work for elements that arrive later.
+  document.addEventListener('click', (e) => {
+    const toggle = e.target.closest('.toggle-password');
+    if (toggle) {
+      const input = toggle.previousElementSibling;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      toggle.querySelector('.toggle-icon').className = `${show ? 'ri-eye-line' : 'ri-eye-off-line'} text-muted toggle-icon`;
+    }
+    if (e.target.closest('#fullscreen-button')) {
+      document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+    }
+  });
+
+  // A lost session or CSRF token: reload, which leads to the right login page.
+  document.addEventListener('livewire:init', () => {
+    Livewire.hook('request', ({ fail }) => {
+      fail(({ status, preventDefault }) => {
+        if (status === 419 || status === 401) {
+          preventDefault();
+          window.location.reload();
+        } else if (status === 403) {
+          preventDefault();
+          window.usfms.toast('You do not have permission to do that.', 'error');
+        }
+      });
+    });
+  });
+
+  const english = {
+    days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    daysShort: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    daysMin: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+    months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    today: 'Today', clear: 'Clear', dateFormat: 'dd/MM/yyyy', timeFormat: 'HH:mm', firstDay: 1,
+  };
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  document.addEventListener('alpine:init', () => {
+    // x-on:click="$confirm('Delete this?', () => $wire.delete(1))"
+    Alpine.magic('confirm', () => async (text, action, options) => {
+      if (await window.usfms.confirm(text, options)) action();
+    });
+
+    Alpine.directive('tooltip', (el, { expression }, { cleanup }) => {
+      const tip = new bootstrap.Tooltip(el, { title: expression, trigger: 'hover' });
+      cleanup(() => tip.dispose());
+    });
+
+    // Air Datepicker: shows dd/mm/yyyy, keeps an ISO date in the Livewire property.
+    Alpine.data('datepicker', (value) => ({
+      value,
+      picker: null,
+      init() {
+        this.picker = new AirDatepicker(this.$refs.input, {
+          locale: english, autoClose: true, buttons: ['today', 'clear'],
+          container: this.$root.closest('.modal') || undefined,
+          selectedDates: this.value ? [`${this.value}T00:00:00`] : [],
+          onSelect: ({ date }) => { this.value = date ? iso(date) : ''; },
+        });
+        this.$watch('value', (v) => {
+          const current = this.picker.selectedDates[0];
+          if (v && (!current || iso(current) !== v)) this.picker.selectDate(new Date(`${v}T00:00:00`), { silent: true });
+          if (!v && current) this.picker.clear({ silent: true });
+        });
+      },
+      destroy() { this.picker?.destroy(); },
+    }));
+
+    // Choices.js, single or multiple. Options are replaced when the server changes them.
+    Alpine.data('choices', (value, options, multiple) => ({
+      value,
+      choices: null,
+      init() {
+        this.choices = new Choices(this.$refs.select, {
+          removeItemButton: multiple, shouldSort: false, itemSelectText: '', allowHTML: false,
+          searchEnabled: options.length > 6, placeholderValue: multiple ? 'Select...' : null,
+        });
+        this.fill();
+        this.$refs.select.addEventListener('change', () => {
+          const picked = this.choices.getValue(true);
+          this.value = multiple ? picked : (picked ?? '');
+        });
+        this.$watch('value', () => this.fill());
+      },
+      fill() {
+        const picked = [].concat(this.value ?? []).map(String);
+        const now = [].concat(this.choices.getValue(true) ?? []).map(String);
+        if (this.choices._usfmsReady && picked.join() === now.join()) return;
+        this.choices._usfmsReady = true;
+        const list = options.map((o) => ({ value: String(o.value), label: o.label, selected: picked.includes(String(o.value)) }));
+        if (!multiple) list.unshift({ value: '', label: 'Select...', selected: !picked.filter(Boolean).length });
+        this.choices.clearStore();
+        this.choices.setChoices(list, 'value', 'label', true);
+      },
+      destroy() { this.choices?.destroy(); },
+    }));
+
+    Alpine.data('chart', (options) => ({
+      chart: null,
+      init() {
+        const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--bs-${name}`).trim();
+        this.chart = new ApexCharts(this.$refs.chart, {
+          ...options,
+          colors: (options.colors || ['primary']).map(css),
+          chart: { toolbar: { show: false }, fontFamily: 'inherit', foreColor: css('secondary-color') || '#888', ...options.chart },
+          dataLabels: { enabled: false },
+          grid: { borderColor: css('border-color') },
+          yaxis: options.pounds ? { labels: { formatter: (v) => `£${Number(v).toLocaleString('en-GB')}` } } : {},
+        });
+        this.chart.render();
+      },
+      destroy() { this.chart?.destroy(); },
+    }));
+  });
+})();

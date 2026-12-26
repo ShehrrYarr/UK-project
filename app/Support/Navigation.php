@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\UserRole;
+use App\Models\Shop;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantContext;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+
+/** Decides what the sidebar and top bar show for the current panel and role. */
+class Navigation
+{
+    public function __construct(private TenantContext $context) {}
+
+    /** @return array<string, mixed> */
+    public function build(): array
+    {
+        $tenant = $this->context->tenant();
+
+        return $tenant ? $this->tenantPanel($tenant, Auth::guard('web')->user()) : $this->godPanel();
+    }
+
+    /** @return array<string, mixed> */
+    private function godPanel(): array
+    {
+        return [
+            'panel' => 'shell-god',
+            'brand' => config('app.name'),
+            'logo' => null,
+            'user' => Auth::guard('god')->user(),
+            'home' => route('god.dashboard'),
+            'logout' => route('god.logout'),
+            'impersonating' => false,
+            'shop' => null,
+            'shops' => new Collection,
+            'items' => ['Platform' => [
+                ['Dashboard', 'ri-dashboard-line', route('god.dashboard')],
+                ['Tenants', 'ri-building-line', route('god.tenants')],
+                ['Plans', 'ri-price-tag-3-line', route('god.plans')],
+            ]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function tenantPanel(Tenant $tenant, User $user): array
+    {
+        $shop = $this->context->shop();
+        $isOwner = $user->role === UserRole::SuperAdmin;
+
+        return [
+            'panel' => "shell-{$tenant->id}-".($shop->id ?? 'head-office'),
+            'brand' => $tenant->name,
+            'logo' => $tenant->logoUrl(),
+            'user' => $user,
+            'home' => route('tenant.home'),
+            'logout' => route('tenant.logout'),
+            'impersonating' => session('impersonating') === $tenant->id && Auth::guard('god')->check(),
+            'shop' => $shop,
+            'shops' => $user->accessibleShops(),
+            'items' => $shop ? $this->shopItems($shop, $user, $isOwner) : $this->headOfficeItems($user, $isOwner),
+        ];
+    }
+
+    /** @return array<string, list<array{string, string, string}>> */
+    private function headOfficeItems(User $user, bool $isOwner): array
+    {
+        $shops = $user->accessibleShops()
+            ->map(fn (Shop $shop) => [$shop->name, 'ri-store-2-line', route('shop.home', ['shop' => $shop->id])])->all();
+
+        if (! $isOwner) {
+            return ['My shops' => $shops];
+        }
+
+        return [
+            'Head office' => [
+                ['Dashboard', 'ri-dashboard-line', route('tenant.dashboard')],
+                ['Reports', 'ri-bar-chart-2-line', route('tenant.reports')],
+            ],
+            'Stock' => [
+                ['Ingredients', 'ri-leaf-line', route('tenant.ingredients')],
+                ['Warehouse', 'ri-archive-line', route('tenant.warehouse')],
+                ['Purchases', 'ri-shopping-cart-line', route('tenant.purchases')],
+                ['Transfers', 'ri-truck-line', route('tenant.transfers')],
+                ['Suppliers', 'ri-contacts-line', route('tenant.suppliers')],
+            ],
+            'Business' => [
+                ['Shops', 'ri-store-2-line', route('tenant.shops')],
+                ['Staff', 'ri-team-line', route('tenant.staff')],
+                ['Taxes and fees', 'ri-percent-line', route('tenant.taxes')],
+            ],
+            'Open a shop' => $shops,
+        ];
+    }
+
+    /** @return array<string, list<array{string, string, string}>> */
+    private function shopItems(Shop $shop, User $user, bool $isOwner): array
+    {
+        $to = fn (string $name) => route("shop.{$name}", ['shop' => $shop->id]);
+        $service = [];
+
+        if ($user->role !== UserRole::Kitchen) {
+            $service[] = ['POS', 'ri-computer-line', $to('pos')];
+        }
+        $service[] = ['Kitchen', 'ri-restaurant-line', $to('kitchen')];
+
+        $items = ['Service' => $service];
+
+        if (in_array($user->role, [UserRole::ShopAdmin, UserRole::SuperAdmin], true)) {
+            $items['Service'][] = ['Orders', 'ri-file-list-3-line', $to('orders')];
+            $items['Service'][] = ['Shifts', 'ri-safe-2-line', $to('shifts')];
+            $items = ['Overview' => [['Dashboard', 'ri-dashboard-line', $to('dashboard')]]] + $items + [
+                'Menu' => [
+                    ['Menu items', 'ri-restaurant-2-line', $to('menu')],
+                    ['Modifiers', 'ri-list-settings-line', $to('modifiers')],
+                    ['Discounts', 'ri-coupon-3-line', $to('discounts')],
+                ],
+                'Stock' => [
+                    ['Shop stock', 'ri-archive-line', $to('stock')],
+                    ['Transfers', 'ri-truck-line', $to('transfers')],
+                ],
+                'Set up' => [
+                    ['Staff', 'ri-team-line', $to('staff')],
+                    ['Taxes and fees', 'ri-percent-line', $to('taxes')],
+                    ['Tills and settings', 'ri-settings-3-line', $to('settings')],
+                ],
+            ];
+        }
+
+        if ($isOwner) {
+            $items['Head office'] = [['Back to head office', 'ri-arrow-left-line', route('tenant.dashboard')]];
+        }
+
+        return $items;
+    }
+}

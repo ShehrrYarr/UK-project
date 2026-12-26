@@ -20,6 +20,16 @@ return new class extends Migration
             $table->unique(['shop_id', 'code']);
         });
 
+        // Every version of the menu a till has been given, so an offline sale can be
+        // priced exactly as it was sold without trusting prices sent by the browser.
+        Schema::create('menu_snapshots', function (Blueprint $table) {
+            $this->shopOwned($table);
+            $table->char('hash', 64);
+            $table->longText('data');
+            $table->timestamps();
+            $table->unique(['shop_id', 'hash']);
+        });
+
         Schema::create('shifts', function (Blueprint $table) {
             $this->shopOwned($table);
             $table->unsignedBigInteger('till_id');
@@ -113,6 +123,7 @@ return new class extends Migration
             $table->decimal('vat_amount', 12, 2);
             $table->decimal('line_total', 12, 2); // gross, after discount
             $table->json('modifiers_json')->nullable();
+            $table->json('allergens_json')->nullable();
             $table->string('notes')->nullable();
             $table->timestamps();
 
@@ -184,7 +195,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach ([
-            'refunds', 'payments', 'order_fees', 'order_items', 'orders', 'cash_movements', 'shifts', 'tills',
+            'refunds', 'payments', 'order_fees', 'order_items', 'orders', 'cash_movements', 'shifts', 'menu_snapshots', 'tills',
         ] as $table) {
             Schema::dropIfExists($table);
         }

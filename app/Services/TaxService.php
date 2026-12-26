@@ -19,7 +19,9 @@ use InvalidArgumentException;
 class TaxService
 {
     /**
-     * @param  array<int|string, array{unit_price: string, quantity: int, tax_rate: string}>  $lines
+     * A line gives a unit price and quantity, or a fixed amount for its share of a meal price.
+     *
+     * @param  array<int|string, array{unit_price?: string, quantity?: int, amount?: string, tax_rate: string}>  $lines
      * @param  array{type: AmountType, value: string}|null  $discount
      * @param  array<int|string, array{type: AmountType, value: string, tax_rate: string}>  $fees
      * @return array{
@@ -33,6 +35,11 @@ class TaxService
     {
         $amounts = [];
         foreach ($lines as $key => $line) {
+            if (isset($line['amount'])) {
+                $amounts[$key] = Decimal::toPence($line['amount']);
+
+                continue;
+            }
             if ($line['quantity'] < 1) {
                 throw new InvalidArgumentException('Line quantity must be at least 1.');
             }

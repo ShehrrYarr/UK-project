@@ -23,5 +23,7 @@
 <script defer src="{{ asset('assets/libs/choices.js/public/assets/scripts/choices.min.js') }}"></script>
 <script defer src="{{ asset('assets/libs/air-datepicker/air-datepicker.js') }}"></script>
 <script defer src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
-<script defer src="{{ asset('assets/js/usfms/app.js') }}?v={{ filemtime(public_path('assets/js/usfms/app.js')) }}"></script>
+@foreach (['app', 'pricing', 'print', 'pos'] as $script)
+    <script defer src="{{ asset("assets/js/usfms/{$script}.js") }}?v={{ filemtime(public_path("assets/js/usfms/{$script}.js")) }}"></script>
+@endforeach
 @livewireStyles

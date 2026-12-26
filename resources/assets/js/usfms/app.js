@@ -172,6 +172,53 @@
       destroy() { this.choices?.destroy(); },
     }));
 
+    // Kitchen screen: timers, and a sound when a newer order appears. The timers are plain
+    // elements that Livewire ignores: a refresh that lands after leaving the page would
+    // otherwise evaluate Alpine expressions whose component no longer exists.
+    Alpine.data('kitchen', (serverTime, minutes) => ({
+      offset: serverTime - Date.now(), // the screen's own clock may be wrong
+      sound: localStorage.getItem('usfms-kitchen:sound') === '1',
+      latest: null,
+      audio: null,
+      timer: null,
+      init() {
+        this.latest = Number(this.$root.dataset.latest);
+        this.timer = setInterval(() => {
+          this.$root.querySelectorAll('[data-placed]').forEach((el) => this.show(el));
+          const latest = Number(this.$root.dataset.latest);
+          if (latest > this.latest) { this.latest = latest; if (this.sound) this.beep(); }
+        }, 1000);
+      },
+      destroy() { clearInterval(this.timer); this.audio?.close(); },
+      toggleSound() {
+        this.sound = !this.sound;
+        localStorage.setItem('usfms-kitchen:sound', this.sound ? '1' : '0');
+        if (this.sound) this.beep();
+      },
+      beep() {
+        this.audio ??= new AudioContext();
+        this.audio.resume();
+        [0, 0.25, 0.5].forEach((delay) => {
+          const tone = this.audio.createOscillator();
+          const volume = this.audio.createGain();
+          const start = this.audio.currentTime + delay;
+          tone.frequency.value = 880;
+          volume.gain.setValueAtTime(0.4, start);
+          volume.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+          tone.connect(volume).connect(this.audio.destination);
+          tone.start(start);
+          tone.stop(start + 0.2);
+        });
+      },
+      show(el) {
+        const s = Math.max(0, Math.floor((Date.now() + this.offset - el.dataset.placed) / 1000));
+        const pad = (n) => String(n).padStart(2, '0');
+        const share = s / (minutes * 60);
+        el.textContent = s < 3600 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m`;
+        el.className = `badge fs-5 ${share < 0.5 ? 'bg-success' : (share < 1 ? 'bg-warning' : 'bg-danger')}`;
+      },
+    }));
+
     Alpine.data('chart', (options) => ({
       chart: null,
       init() {

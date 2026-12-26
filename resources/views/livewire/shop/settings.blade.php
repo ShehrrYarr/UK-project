@@ -21,7 +21,7 @@ new #[Title('Tills and settings')] class extends Component
 
     public function mount(TenantContext $context): void
     {
-        $this->settings = $context->shop()->only(['prices_include_vat', 'allow_pay_later', 'block_out_of_stock', 'receipt_footer']);
+        $this->settings = $context->shop()->only(['prices_include_vat', 'allow_pay_later', 'block_out_of_stock', 'receipt_footer', 'prep_minutes']);
         $this->settings['receipt_footer'] ??= '';
     }
 
@@ -37,7 +37,8 @@ new #[Title('Tills and settings')] class extends Component
             'settings.allow_pay_later' => 'boolean',
             'settings.block_out_of_stock' => 'boolean',
             'settings.receipt_footer' => 'nullable|string|max:255',
-        ])['settings'];
+            'settings.prep_minutes' => 'required|integer|between:1,240',
+        ], [], ['settings.prep_minutes' => 'preparation time'])['settings'];
         $context->shop()->update($data);
         $this->toast('Settings saved.');
     }
@@ -90,6 +91,7 @@ new #[Title('Tills and settings')] class extends Component
                     <x-ui.switch label="Menu prices include VAT" model="settings.prices_include_vat" hint="Turn off to add VAT on top at the till." />
                     <x-ui.switch label="Allow pay later for Eat-In" model="settings.allow_pay_later" hint="Sends the order to the kitchen before it is paid." />
                     <x-ui.switch label="Block sales when ingredients run out" model="settings.block_out_of_stock" hint="When off, the sale goes through and stock can go below zero. Offline sales are never blocked." />
+                    <x-ui.input label="Preparation time" model="settings.prep_minutes" suffix="minutes" inputmode="numeric" hint="Kitchen timers turn amber at half of this and red once it has passed." required />
                     <x-ui.input label="Receipt message" model="settings.receipt_footer" />
                     <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">Save</button>
                 </div>

@@ -18,6 +18,7 @@ class OrderItem extends ShopModel
             'vat_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
             'modifiers_json' => 'array',
+            'allergens_json' => 'array',
         ];
     }
 

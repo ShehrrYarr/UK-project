@@ -21,6 +21,9 @@ class EnsureTenantAccess
         $user = Auth::guard('web')->user();
 
         if (! $user) {
+            // The till must see that it is logged out, not follow a redirect to a web page.
+            abort_if($request->expectsJson() && ! $request->hasHeader('X-Livewire'), 401);
+
             return redirect()->guest(url("/{$tenant->slug}/login"));
         }
 

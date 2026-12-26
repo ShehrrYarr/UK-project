@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
@@ -58,7 +59,23 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             Volt::route('menu/{item}', 'shop.menu-item')->name('menu-item')->where('item', 'new|[0-9]+');
         });
 
-        Route::get('pos', fn () => abort(404))->middleware('tenant.access:super_admin,shop_admin,cashier')->name('pos');
+        Route::middleware('tenant.access:super_admin,shop_admin,cashier')->controller(PosController::class)->group(function () {
+            Route::get('pos', 'page')->name('pos');
+            Route::prefix('pos')->name('pos.')->group(function () {
+                Route::get('bundle', 'bundle')->name('bundle');
+                Route::post('till', 'linkTill');
+                Route::post('pin', 'pin');
+                Route::post('shifts', 'openShift');
+                Route::get('shifts/{shift}', 'shift')->whereNumber('shift');
+                Route::post('shifts/{shift}/cash', 'moveCash')->whereNumber('shift');
+                Route::post('shifts/{shift}/close', 'closeShift')->whereNumber('shift');
+                Route::get('orders', 'orders');
+                Route::post('orders', 'placeOrder');
+                Route::post('orders/{order}/pay', 'payOrder')->whereNumber('order');
+                Route::post('orders/{order}/refund', 'refundOrder')->whereNumber('order');
+                Route::post('orders/{order}/cancel', 'cancelOrder')->whereNumber('order');
+            });
+        });
         Volt::route('kitchen', 'shop.kitchen')->name('kitchen');
     });
 });

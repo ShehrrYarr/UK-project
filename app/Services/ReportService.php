@@ -69,7 +69,12 @@ class ReportService
     /** VAT charged on sales, before refunds. */
     public function vatByRate(string $from, string $to, ?int $shopId = null): Collection
     {
-        $ids = $this->orders($from, $to, $shopId)->select('orders.id');
+        return $this->vatFor($this->orders($from, $to, $shopId)->select('orders.id'));
+    }
+
+    /** @param  Builder<Order>  $ids  a query that selects order ids */
+    public function vatFor(Builder $ids): Collection
+    {
         $items = OrderItem::whereIn('order_id', $ids)->where('type', '!=', 'combo')->groupBy('tax_rate')
             ->selectRaw('tax_rate as rate, sum(net_amount) as net, sum(vat_amount) as vat, sum(line_total) as gross')->toBase()->get();
         $fees = OrderFee::whereIn('order_id', $ids)->groupBy('tax_rate')

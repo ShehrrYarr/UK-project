@@ -17,6 +17,7 @@ class Shop extends TenantModel
             'allow_pay_later' => 'boolean',
             'block_out_of_stock' => 'boolean',
             'is_active' => 'boolean',
+            'prep_minutes' => 'integer',
         ];
     }
 

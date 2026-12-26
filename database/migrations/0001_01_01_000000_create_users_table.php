@@ -47,6 +47,8 @@ return new class extends Migration
             $table->boolean('allow_pay_later')->default(false);
             $table->boolean('block_out_of_stock')->default(false);
             $table->string('receipt_footer')->nullable();
+            // Kitchen timers turn amber at half of this and red once it has passed.
+            $table->unsignedSmallInteger('prep_minutes')->default(10);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();

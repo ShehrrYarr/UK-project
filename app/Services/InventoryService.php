@@ -183,10 +183,15 @@ class InventoryService
         });
     }
 
-    /** Puts back everything an order used. Only for food that was never prepared. */
-    public function returnForOrder(Order $order, User $user, string $reason): void
+    /**
+     * Reverses the stock an order used, for all of it or for some order lines.
+     * Food that was already made is then written off, so it shows up as wastage.
+     *
+     * @param  array<int, int>|null  $quantities  units by order line id; null = the whole order
+     */
+    public function returnForOrder(Order $order, User $user, string $reason, ?array $quantities = null, bool $wasted = false): void
     {
-        $this->transaction(function () use ($order, $user, $reason) {
+        $this->transaction(function () use ($order, $user, $reason, $quantities, $wasted) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
 
             // Read from the ledger, not the recipe, which may have changed since the sale.
@@ -197,9 +202,19 @@ class InventoryService
                 ->selectRaw('ingredient_id, sum(quantity_change) as total')
                 ->toBase()->get();
 
+            $wanted = $quantities === null ? null : $this->ingredientsFor($order, $quantities);
+
             foreach ($used as $row) {
-                if (bccomp($row->total, '0', self::SCALE) < 0) {
-                    $this->move($order->shop_id, $row->ingredient_id, bcsub('0', $row->total, self::SCALE), StockMovementType::SaleReturn, $user, $order, $reason);
+                $left = bcsub('0', $row->total, self::SCALE);
+                // Never more than the ledger says is still used, whatever today's recipe is.
+                $amount = $wanted === null || bccomp($wanted[$row->ingredient_id] ?? '0', $left, self::SCALE) > 0
+                    ? $left : ($wanted[$row->ingredient_id] ?? '0');
+
+                if (bccomp($amount, '0', self::SCALE) > 0) {
+                    $this->move($order->shop_id, $row->ingredient_id, $amount, StockMovementType::SaleReturn, $user, $order, $reason);
+                    if ($wasted) {
+                        $this->move($order->shop_id, $row->ingredient_id, bcsub('0', $amount, self::SCALE), StockMovementType::Wastage, $user, $order, $reason);
+                    }
                 }
             }
         });
@@ -208,16 +223,24 @@ class InventoryService
     /**
      * What an order uses, by ingredient id: recipes, plus added modifiers, minus removed ones.
      *
+     * @param  array<int, int>|null  $quantities  units by top-level order line id; null = as ordered
      * @return array<int, string>
      */
-    public function ingredientsFor(Order $order): array
+    public function ingredientsFor(Order $order, ?array $quantities = null): array
     {
-        $items = $order->items()->whereNotNull('menu_item_id')->get();
+        $items = $order->items()->whereNotNull('menu_item_id')->get()->keyBy('id');
         $recipes = MenuItemRecipe::whereIn('menu_item_id', $items->pluck('menu_item_id')->unique())
             ->get()->groupBy('menu_item_id');
 
         $needed = [];
         foreach ($items as $item) {
+            $units = $item->quantity;
+            if ($quantities !== null) {
+                $parent = $item->parent_id ? $items->get($item->parent_id) : $item;
+                // A meal's items scale with the meal: two meals hold twice as many drinks.
+                $units = intdiv($item->quantity, $parent->quantity) * ($quantities[$parent->id] ?? 0);
+            }
+
             $perUnit = [];
             foreach ($recipes->get($item->menu_item_id, []) as $line) {
                 $perUnit[$line->ingredient_id] = $line->quantity_required;
@@ -235,7 +258,7 @@ class InventoryService
             }
 
             foreach ($perUnit as $id => $quantity) {
-                $needed[$id] = bcadd($needed[$id] ?? '0', bcmul($quantity, (string) $item->quantity, self::SCALE), self::SCALE);
+                $needed[$id] = bcadd($needed[$id] ?? '0', bcmul($quantity, (string) $units, self::SCALE), self::SCALE);
             }
         }
 

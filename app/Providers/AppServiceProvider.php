@@ -2,23 +2,56 @@
 
 namespace App\Providers;
 
+use App\Auth\ScopedUserProvider;
+use App\Http\Middleware\EnsureGodMode;
+use App\Http\Middleware\EnsureShopAccess;
+use App\Http\Middleware\EnsureTenantAccess;
+use App\Http\Middleware\ResolveTenantFromSlug;
+use App\Models\Order;
+use App\Models\Purchase;
+use App\Models\Shop;
+use App\Models\StockTransfer;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        // scoped: reset between requests and queued jobs, so a tenant never carries over.
+        $this->app->scoped(TenantContext::class);
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        //
+        Model::shouldBeStrict(! $this->app->isProduction());
+
+        // Short names in the ledger, so renaming a class never breaks old rows.
+        Relation::enforceMorphMap([
+            'order' => Order::class,
+            'purchase' => Purchase::class,
+            'shop' => Shop::class,
+            'stock_transfer' => StockTransfer::class,
+            'tenant' => Tenant::class,
+            'user' => User::class,
+        ]);
+
+        Auth::provider('scoped-users', fn ($app, array $config) => new ScopedUserProvider(
+            $app['hash'], $config['model'], $config['god'],
+        ));
+
+        // Livewire's update endpoint has no tenant in its URL, so these must run again there.
+        Livewire::addPersistentMiddleware([
+            ResolveTenantFromSlug::class,
+            EnsureTenantAccess::class,
+            EnsureShopAccess::class,
+            EnsureGodMode::class,
+        ]);
     }
 }

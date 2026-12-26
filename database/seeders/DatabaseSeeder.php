@@ -2,22 +2,20 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
-    public function run(): void
+    public function run(TenantContext $context): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $context->withoutTenant(function () {
+            User::factory()->role(UserRole::God)->create([
+                'name' => 'Platform Owner',
+                'email' => 'god@platform.co.uk',
+            ]);
+        });
     }
 }

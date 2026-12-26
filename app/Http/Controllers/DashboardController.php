@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-
 class DashboardController extends Controller
 {
     public function index($page)
@@ -169,7 +167,7 @@ class DashboardController extends Controller
             'ui-typography',
             'ui-utilities',
             'under-maintenance',
-            'vector-maps'
+            'vector-maps',
         ];
 
         if (in_array($page, $allowedPages) && view()->exists($page)) {

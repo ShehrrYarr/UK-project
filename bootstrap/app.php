@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsureGodMode;
+use App\Http\Middleware\EnsureShopAccess;
+use App\Http\Middleware\EnsureTenantAccess;
+use App\Http\Middleware\ResolveTenantFromSlug;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -11,7 +16,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        $middleware->alias([
+            'god' => EnsureGodMode::class,
+            'tenant' => ResolveTenantFromSlug::class,
+            'tenant.access' => EnsureTenantAccess::class,
+            'shop.access' => EnsureShopAccess::class,
+        ]);
+
+        // The tenant must be known before route models are looked up; otherwise
+        // binding could not be limited to that tenant's records.
+        foreach ([ResolveTenantFromSlug::class, EnsureGodMode::class, EnsureTenantAccess::class] as $class) {
+            $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: $class);
+        }
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

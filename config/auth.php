@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\User;
+
 return [
 
     /*
@@ -40,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Separate guard, so the platform owner can impersonate a tenant user
+        // without losing their own login.
+        'god' => [
+            'driver' => 'session',
+            'provider' => 'god_users',
+        ],
     ],
 
     /*
@@ -61,8 +70,15 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', App\Models\User::class),
+            'driver' => 'scoped-users',
+            'model' => User::class,
+            'god' => false,
+        ],
+
+        'god_users' => [
+            'driver' => 'scoped-users',
+            'model' => User::class,
+            'god' => true,
         ],
 
         // 'users' => [

@@ -105,7 +105,7 @@ new #[Title('Staff')] class extends Component
     /** @return array<string, string> */
     private function roles(): array
     {
-        return collect([UserRole::SuperAdmin, UserRole::ShopAdmin, UserRole::Cashier, UserRole::Kitchen])
+        return collect([UserRole::SuperAdmin, UserRole::ShopAdmin, UserRole::Cashier, UserRole::Kitchen, UserRole::Driver])
             ->mapWithKeys(fn (UserRole $role) => [$role->value => $role->label()])->all();
     }
 }; ?>

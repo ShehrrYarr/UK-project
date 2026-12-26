@@ -37,6 +37,7 @@ class OnlineOrderService
         private OrderPricer $pricer,
         private OrderService $orders,
         private GatewayFactory $gateways,
+        private CustomerMessages $messages,
     ) {}
 
     /**
@@ -291,6 +292,10 @@ class OnlineOrderService
     {
         $closed = OnlineOrder::whereKey($online->id)->whereIn('state', [OnlineOrderState::AwaitingPayment, OnlineOrderState::Placed])
             ->update(['state' => $state, 'closed_at' => now(), 'close_reason' => $reason]);
+
+        if ($closed) {
+            $this->messages->later($online->id); // the update above skips model events
+        }
 
         return $closed ? $this->settle($online) : $online->refresh();
     }

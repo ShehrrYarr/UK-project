@@ -50,7 +50,7 @@ class StoreVisit
     public function currentOrder(): ?OnlineOrder
     {
         $token = session('store-order.'.$this->context->tenantId());
-        $online = $token ? OnlineOrder::with(['shop', 'order'])->where('token', $token)->where('created_at', '>', now()->subHours(6))->first() : null;
+        $online = $token ? OnlineOrder::with(['shop', 'order', 'driver'])->where('token', $token)->where('created_at', '>', now()->subHours(6))->first() : null;
 
         return $online && $online->state !== OnlineOrderState::AwaitingPayment && ! (new TrackedOrder($online))->isFinished() ? $online : null;
     }

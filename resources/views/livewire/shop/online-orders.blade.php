@@ -1,14 +1,15 @@
 <?php
 
-use App\Enums\{OnlineOrderState, OrderStatus, PaymentStatus};
+use App\Couriers\CourierFactory;
+use App\Enums\{OnlineOrderState, UserRole};
 use App\Exceptions\PosException;
 use App\Livewire\Concerns\InteractsWithUi;
-use App\Models\{OnlineOrder, Order};
-use App\Services\OnlineOrderService;
+use App\Models\{OnlineOrder, Order, User};
+use App\Services\{DeliveryService, OnlineOrderService};
 use App\Support\Receipt;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Auth;
-use Livewire\Attributes\Title;
+use Livewire\Attributes\{Locked, Title};
 use Livewire\Volt\Component;
 
 new #[Title('Online orders')] class extends Component
@@ -22,16 +23,21 @@ new #[Title('Online orders')] class extends Component
 
     public string $reason = '';
 
+    /** A courier's price that someone is looking at. @var array<string, mixed>|null */
+    #[Locked]
+    public ?array $offer = null;
+
     public function mount(TenantContext $context): void
     {
         abort_unless($context->tenant()->hasOnlineOrdering(), 404);
-        $this->check(app(OnlineOrderService::class), $context);
+        $this->check(app(OnlineOrderService::class), app(DeliveryService::class), $context);
     }
 
     /** Runs on every refresh, so orders that ran out of time disappear even without the scheduler. */
-    public function check(OnlineOrderService $orders, TenantContext $context): void
+    public function check(OnlineOrderService $orders, DeliveryService $deliveries, TenantContext $context): void
     {
         $orders->tend($context->shop()->id);
+        $deliveries->tend($context->shop()->id);
     }
 
     public function with(TenantContext $context): array
@@ -44,11 +50,11 @@ new #[Title('Online orders')] class extends Component
         return [
             'shop' => $context->shop(),
             'waiting' => $waiting,
-            'active' => OnlineOrder::with('order')->where('state', OnlineOrderState::Accepted)
-                ->whereHas('order', fn ($q) => $q->whereNotIn('status', [OrderStatus::Completed, OrderStatus::Cancelled]))->orderBy('due_at')->get(),
-            'earlier' => OnlineOrder::with('order')->where('placed_at', '>=', now(tenant_timezone())->startOfDay()->utc())
-                ->where(fn ($q) => $q->whereIn('state', [OnlineOrderState::Rejected, OnlineOrderState::Expired])
-                    ->orWhereHas('order', fn ($q) => $q->whereIn('status', [OrderStatus::Completed, OrderStatus::Cancelled])))->latest('placed_at')->limit(30)->get(),
+            'active' => OnlineOrder::with(['order', 'driver'])->inProgress()->orderBy('due_at')->get(),
+            'drivers' => User::where('role', UserRole::Driver)->where('is_active', true)->whereHas('shops', fn ($q) => $q->whereKey($context->shop()->id))->orderBy('name')->pluck('name', 'id'),
+            'courier' => app(CourierFactory::class)->current()?->name(),
+            'earlier' => OnlineOrder::with(['order', 'driver'])->where('placed_at', '>=', now(tenant_timezone())->startOfDay()->utc())
+                ->where('state', '!=', OnlineOrderState::Placed)->whereNotIn('id', OnlineOrder::inProgress()->select('id'))->latest('placed_at')->limit(30)->get(),
             'latest' => (int) $waiting->max('id'),
         ];
     }
@@ -86,6 +92,56 @@ new #[Title('Online orders')] class extends Component
             $this->toast($e->getMessage(), 'error');
         }
         $this->closeModal('reject');
+    }
+
+    public function assign(int $id, string $driverId, DeliveryService $deliveries): void
+    {
+        $this->attempt(fn () => $deliveries->assign(OnlineOrder::findOrFail($id), $driverId === '' ? null : User::findOrFail((int) $driverId)), 'Driver updated.');
+    }
+
+    public function leave(int $id, DeliveryService $deliveries): void
+    {
+        $this->attempt(fn () => $deliveries->leave(OnlineOrder::findOrFail($id)), 'Marked as on its way.');
+    }
+
+    public function deliver(int $id, DeliveryService $deliveries): void
+    {
+        $this->attempt(fn () => $deliveries->deliver(OnlineOrder::findOrFail($id)), 'Marked as delivered.');
+    }
+
+    public function quoteCourier(int $id, DeliveryService $deliveries): void
+    {
+        $online = OnlineOrder::with(['shop', 'order'])->findOrFail($id);
+        $this->attempt(function () use ($deliveries, $online) {
+            $this->offer = $deliveries->quote($online) + ['order' => $online->id, 'number' => $online->order->order_no];
+            $this->openModal('courier');
+        });
+    }
+
+    public function bookCourier(DeliveryService $deliveries): void
+    {
+        if ($this->offer) {
+            $this->attempt(fn () => $deliveries->book(OnlineOrder::findOrFail($this->offer['order']), $this->offer['id']), 'Courier booked.');
+        }
+        $this->offer = null;
+        $this->closeModal('courier');
+    }
+
+    public function cancelCourier(int $id, DeliveryService $deliveries): void
+    {
+        $this->attempt(fn () => $deliveries->cancelCourier(OnlineOrder::with(['shop', 'order'])->findOrFail($id)), 'Courier cancelled.');
+    }
+
+    private function attempt(Closure $action, ?string $done = null): void
+    {
+        try {
+            $action();
+            if ($done) {
+                $this->toast($done);
+            }
+        } catch (PosException $e) {
+            $this->toast($e->getMessage(), 'error');
+        }
     }
 
     public function receipt(int $orderId): array
@@ -129,15 +185,22 @@ new #[Title('Online orders')] class extends Component
 
     <div x-data="printPreview">
         <x-ui.table title="In progress" :rows="$active" empty="Nothing in progress.">
-            <x-slot:head><th>Order</th><th>Due</th><th>Customer</th><th>Kitchen</th><th>Payment</th><th class="text-end">Total</th><th></th></x-slot:head>
-            @foreach ($active as $online) <x-online.row :$online :late="$online->due_at->isPast()" wire:key="a-{{ $online->id }}" /> @endforeach
+            <x-slot:head><th>Order</th><th>Due</th><th>Customer</th><th>Status</th><th>Delivery</th><th>Payment</th><th class="text-end">Total</th><th></th></x-slot:head>
+            @foreach ($active as $online) <x-online.row :$online :$drivers :$courier :late="$online->due_at->isPast()" wire:key="a-{{ $online->id }}" /> @endforeach
         </x-ui.table>
         <x-ui.table title="Earlier today" :rows="$earlier" empty="Nothing yet today.">
-            <x-slot:head><th>Order</th><th>Placed</th><th>Customer</th><th>Result</th><th>Payment</th><th class="text-end">Total</th><th></th></x-slot:head>
+            <x-slot:head><th>Order</th><th>Placed</th><th>Customer</th><th>Result</th><th>Delivery</th><th>Payment</th><th class="text-end">Total</th><th></th></x-slot:head>
             @foreach ($earlier as $online) <x-online.row :$online earlier wire:key="e-{{ $online->id }}" /> @endforeach
         </x-ui.table>
         <x-print-preview />
     </div>
+
+    <x-ui.modal id="courier" title="Send with a courier" submit="bookCourier" button="Book courier">
+        @if ($offer)
+            <p class="fs-5 mb-2">{{ $offer['name'] }} delivers order {{ $offer['number'] }} for <strong>{{ money(\App\Support\Decimal::fromPence($offer['fee'])) }}</strong>.</p>
+            <p class="text-muted mb-0">@if ($offer['minutes']) About {{ $offer['minutes'] }} minutes from now. @endif The price is charged to your own courier account.</p>
+        @endif
+    </x-ui.modal>
 
     <x-ui.modal id="reject" title="Reject this order" submit="reject" button="Reject order">
         <p>The customer sees your reason, so keep it friendly.</p>

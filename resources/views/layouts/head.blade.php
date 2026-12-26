@@ -7,6 +7,8 @@
 
 <script src="{{ asset('assets/js/layout/'.($layoutScript ?? 'layout-default').'.js') }}"></script>
 <script src="{{ asset('assets/js/layout/layout.js') }}"></script>
+{{-- Herozi only closes its sidebar on a resize, so a phone would open every page with the menu over it. --}}
+<script>if (innerWidth < 768.99) dispatchEvent(new Event('resize'))</script>
 
 <link rel="stylesheet" href="{{ asset('assets/libs/choices.js/public/assets/styles/choices.min.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/libs/simplebar/simplebar.min.css') }}">

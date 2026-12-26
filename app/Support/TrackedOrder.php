@@ -12,16 +12,16 @@ class TrackedOrder
 {
     public function __construct(public readonly OnlineOrder $online) {}
 
-    /** awaiting_payment | placed | accepted | preparing | ready | done | cancelled */
+    /** awaiting_payment | placed | accepted | preparing | ready | out | done | cancelled */
     public function stage(): string
     {
         return match (true) {
-            $this->online->isCancelled() => 'cancelled',
+            $this->online->isCancelled(), $this->wasRefundedOnTheWay() => 'cancelled',
             $this->online->state !== OnlineOrderState::Accepted => $this->online->state->value,
             default => match ($this->online->order->status) {
                 OrderStatus::Preparing => 'preparing',
                 OrderStatus::Ready => 'ready',
-                OrderStatus::Completed => 'done',
+                OrderStatus::Completed => $this->online->isDelivery() && ! $this->online->delivered_at ? 'out' : 'done',
                 default => 'accepted',
             },
         };
@@ -29,7 +29,7 @@ class TrackedOrder
 
     public function key(): string
     {
-        return implode('|', [$this->stage(), $this->online->payment_state, $this->online->order?->payment_status->value, $this->online->due_at?->getTimestamp()]);
+        return implode('|', [$this->stage(), $this->online->payment_state, $this->online->order?->payment_status->value, $this->online->due_at?->getTimestamp(), $this->online->courier_status, $this->online->courier_url, $this->online->driver_id]);
     }
 
     public function isFinished(): bool
@@ -47,6 +47,7 @@ class TrackedOrder
             'accepted' => 'Order confirmed',
             'preparing' => 'We are making your food',
             'ready' => $delivery ? 'Your food is ready to go' : 'Ready to collect',
+            'out' => 'On its way',
             'done' => $delivery ? 'Delivered' : 'Collected',
             default => 'Order cancelled',
         };
@@ -62,6 +63,7 @@ class TrackedOrder
             'placed' => "{$shop} has your order and will confirm it in a moment. Keep this page open.",
             'accepted', 'preparing' => $this->online->isDelivery() ? "It should be with you around {$due}." : "It should be ready around {$due}.",
             'ready' => $this->online->isDelivery() ? "It will leave {$shop} shortly." : "Your food is waiting for you at {$shop}.",
+            'out' => ($this->courierName() ?? 'Your driver')." has your food. It should be with you around {$due}.",
             'done' => 'Thank you, and enjoy your meal.',
             default => $this->cancelled(),
         };
@@ -71,7 +73,8 @@ class TrackedOrder
     public function steps(): array
     {
         $delivery = $this->online->isDelivery();
-        $names = ['placed' => 'Sent', 'accepted' => 'Confirmed', 'preparing' => 'Cooking', 'ready' => 'Ready', 'done' => $delivery ? 'Delivered' : 'Collected'];
+        $names = ['placed' => 'Sent', 'accepted' => 'Confirmed', 'preparing' => 'Cooking', 'ready' => 'Ready']
+            + ($delivery ? ['out' => 'On its way', 'done' => 'Delivered'] : ['done' => 'Collected']);
         $reached = array_search($this->stage(), array_keys($names), true);
 
         return array_map(fn (string $name, int $i) => [$name, $reached !== false && $i <= $reached], array_values($names), array_keys(array_keys($names)));
@@ -94,6 +97,19 @@ class TrackedOrder
             $online->payment_state === 'authorised' => 'Card approved. You are charged when the shop confirms',
             default => 'Not paid yet',
         };
+    }
+
+    /** Only a first name: customers do not need more. */
+    public function courierName(): ?string
+    {
+        $name = $this->online->courier_name ?? $this->online->driver?->name;
+
+        return $name ? explode(' ', trim($name))[0] : null;
+    }
+
+    private function wasRefundedOnTheWay(): bool
+    {
+        return $this->online->isDelivery() && ! $this->online->delivered_at && $this->online->order?->payment_status === PaymentStatus::Refunded;
     }
 
     private function cancelled(): string

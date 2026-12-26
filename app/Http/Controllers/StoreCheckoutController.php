@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Couriers\UberDirect;
 use App\Enums\OnlineOrderState;
 use App\Exceptions\PosException;
 use App\Exceptions\PostcodeLookupFailed;
@@ -14,6 +15,7 @@ use App\Payments\PaymentFailed;
 use App\Payments\SimulatedGateway;
 use App\Payments\StripeGateway;
 use App\Services\DeliveryQuoter;
+use App\Services\DeliveryService;
 use App\Services\OnlineMenu;
 use App\Services\OnlineOrderService;
 use App\Services\ShopFinder;
@@ -130,15 +132,29 @@ class StoreCheckoutController extends Controller
         return response()->json(['received' => true]);
     }
 
+    public function uberWebhook(Request $request, DeliveryService $deliveries): JsonResponse
+    {
+        $key = Integration::where('provider', 'uber')->first()?->credentials['signing_key'] ?? '';
+        abort_unless(UberDirect::signatureIsValid($request->getContent(), (string) $request->header('X-Uber-Signature'), $key), 400);
+
+        $data = $request->json('data');
+        if ($request->json('kind') === 'event.delivery_status' && is_string($data['id'] ?? null) && is_string($data['status'] ?? null)
+            && $online = OnlineOrder::where('courier', 'uber')->where('courier_ref', $data['id'])->first()) {
+            $deliveries->update($online, UberDirect::read($data));
+        }
+
+        return response()->json(['received' => true]);
+    }
+
     private function find(string $token): OnlineOrder
     {
-        return OnlineOrder::with(['shop', 'order'])->where('token', $token)->firstOrFail();
+        return OnlineOrder::with(['shop', 'order', 'driver'])->where('token', $token)->firstOrFail();
     }
 
     private function checked(OnlineOrder $online): OnlineOrder
     {
         try {
-            return $this->orders->confirmPayment($online)->load(['shop', 'order']);
+            return $this->orders->confirmPayment($online)->load(['shop', 'order', 'driver']);
         } catch (PaymentFailed $e) {
             report($e);
 

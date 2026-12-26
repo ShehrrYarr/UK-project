@@ -85,6 +85,7 @@ class SessionController extends Controller
         return redirect()->route(match (Auth::guard('web')->user()->role) {
             UserRole::Cashier => 'shop.pos',
             UserRole::Kitchen => 'shop.kitchen',
+            UserRole::Driver => 'shop.deliveries',
             default => 'shop.dashboard',
         }, ['shop' => $shop->id]);
     }

@@ -121,3 +121,13 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - Without Stripe keys, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
   so the live server must have `APP_ENV=production`.
 - Stripe, courier and SMS keys are stored encrypted with `APP_KEY`. Keep that key safe: without it they must be entered again.
+
+### Delivery and messages (Phase 11)
+
+- **Drivers** log in at the brand's normal staff login and see only the orders given to them. Staff can do every step for them from Online orders.
+- **"On its way" completes the kitchen order.** Delivered is recorded separately, on the online order.
+- **Couriers** can only take orders already paid online, because a courier cannot collect cash. Staff see the price before booking. The customer's tip is passed on to the courier.
+- **Uber Direct** uses the brand's own keys (Settings, Couriers and texts). Without them, a test courier stands in on development machines only. Status arrives by signed webhook, and is also checked every minute.
+- **A lost answer from Uber** is safe to retry: the same booking key is sent again, so a second courier is never booked.
+- **Emails** go to every online customer when an order is sent, confirmed, ready to collect, on its way or cancelled, once per stage. They are sent after the page has loaded, so no queue worker is needed. `MAIL_*` must be set on the live server.
+- **Texts** go out for confirmed, ready, on its way and cancelled, only if the brand connected its own Twilio account.

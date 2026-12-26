@@ -9,11 +9,12 @@ enum UserRole: string
     case ShopAdmin = 'shop_admin';
     case Cashier = 'cashier';
     case Kitchen = 'kitchen';
+    case Driver = 'driver';
 
     /** Roles limited to the shops they are assigned to. */
     public function isShopLevel(): bool
     {
-        return in_array($this, [self::ShopAdmin, self::Cashier, self::Kitchen], true);
+        return in_array($this, [self::ShopAdmin, self::Cashier, self::Kitchen, self::Driver], true);
     }
 
     public function label(): string
@@ -24,6 +25,7 @@ enum UserRole: string
             self::ShopAdmin => 'Shop Admin',
             self::Cashier => 'Cashier',
             self::Kitchen => 'Kitchen',
+            self::Driver => 'Driver',
         };
     }
 }

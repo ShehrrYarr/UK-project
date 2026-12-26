@@ -6,6 +6,7 @@
             <h1>{{ $o->headline() }}</h1>
             <p class="track-detail" role="status">{{ $o->detail() }}</p>
 
+            @if ($online->courier_url && $o->stage() === 'out') <a class="btn" href="{{ $online->courier_url }}" target="_blank" rel="noopener noreferrer">See the courier on a map</a> @endif
             @if ($o->stage() === 'awaiting_payment')
                 <a class="btn" href="{{ route('store.checkout') }}" wire:navigate>Back to checkout</a>
             @elseif ($o->stage() !== 'cancelled')

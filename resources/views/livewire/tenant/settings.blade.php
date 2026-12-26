@@ -245,7 +245,7 @@ new #[Title('Settings')] class extends Component
     </div>
 
     <ul class="nav nav-tabs mb-4" role="tablist">
-        @foreach (['design' => 'Template', 'content' => 'Content', 'pages' => 'Privacy and terms', 'payments' => 'Card payments'] as $key => $label)
+        @foreach (['design' => 'Template', 'content' => 'Content', 'pages' => 'Privacy and terms', 'payments' => 'Card payments', 'connections' => 'Couriers and texts'] as $key => $label)
             <li class="nav-item" role="presentation"><button type="button" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" class="nav-link {{ $tab === $key ? 'active' : '' }}" wire:click="$set('tab', '{{ $key }}')">{{ $label }}</button></li>
         @endforeach
     </ul>
@@ -323,6 +323,8 @@ new #[Title('Settings')] class extends Component
                         @endforeach
                     </div>
                 </div>
+            @elseif ($tab === 'connections')
+                <livewire:tenant.connections />
             @elseif ($tab === 'payments')
                 <x-online.stripe :saved="$stripeAny" :webhook="$stripeWebhook" />
             @else

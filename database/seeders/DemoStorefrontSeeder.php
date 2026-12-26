@@ -2,12 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\DeliveryArea;
 use App\Models\MenuItem;
 use App\Models\Shop;
 use App\Models\ShopHours;
 use App\Models\Storefront;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
@@ -47,6 +49,8 @@ class DemoStorefrontSeeder extends Seeder
         $this->shop('CAM', 51.541552, -0.145694, 'distance');
         $this->shop('MAN', 53.480014, -2.234562, 'postcode');
 
+        $this->driver('Leo Grant', 'camden.driver@burgercraft.co.uk', 'CAM');
+
         $storefront = Storefront::current();
         if (! $storefront->published_at) {
             $storefront->update(['is_live' => true, 'content' => [
@@ -57,6 +61,17 @@ class DemoStorefrontSeeder extends Seeder
             ]]);
             $storefront->publish();
         }
+    }
+
+    private function driver(string $name, string $email, string $shop): void
+    {
+        if (User::where('email', $email)->exists()) {
+            return;
+        }
+        $driver = new User(['name' => $name, 'email' => $email, 'password' => 'password', 'is_active' => true]);
+        $driver->role = UserRole::Driver;
+        $driver->save();
+        $driver->assignToShop(Shop::where('code', $shop)->firstOrFail());
     }
 
     private function shop(string $code, float $lat, float $lng, string $deliveryBy): void

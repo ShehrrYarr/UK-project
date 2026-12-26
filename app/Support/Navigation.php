@@ -100,6 +100,9 @@ class Navigation
     private function shopItems(Shop $shop, User $user, bool $isOwner): array
     {
         $to = fn (string $name) => route("shop.{$name}", ['shop' => $shop->id]);
+        if ($user->role === UserRole::Driver) {
+            return ['Service' => [['Deliveries', 'ri-e-bike-2-line', $to('deliveries')]]];
+        }
         $service = [];
 
         if ($user->role !== UserRole::Kitchen) {

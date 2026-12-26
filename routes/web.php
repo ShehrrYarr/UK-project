@@ -57,6 +57,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             Route::post('order/{token}/test-payment', 'simulatePayment')->name('store.order.simulate');
         });
         Route::post('stripe/webhook', 'stripeWebhook')->name('store.stripe.webhook');
+        Route::post('uber/webhook', 'uberWebhook')->name('store.uber.webhook');
     });
 
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
@@ -105,6 +106,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             });
         });
         Volt::route('online-orders', 'shop.online-orders')->name('online-orders')->middleware('tenant.access:super_admin,shop_admin,cashier');
-        Volt::route('kitchen', 'shop.kitchen')->name('kitchen');
+        Volt::route('kitchen', 'shop.kitchen')->name('kitchen')->middleware('tenant.access:super_admin,shop_admin,cashier,kitchen');
+        Volt::route('deliveries', 'shop.deliveries')->name('deliveries')->middleware('tenant.access:driver');
     });
 });

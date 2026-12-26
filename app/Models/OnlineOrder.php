@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\OnlineOrderState;
+use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,19 +19,40 @@ class OnlineOrder extends ShopModel
             'subtotal' => 'decimal:2', 'discount_amount' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total_amount' => 'decimal:2', 'tip_amount' => 'decimal:2',
             'tip_refunded' => 'boolean', 'latitude' => 'float', 'longitude' => 'float', 'minutes' => 'integer',
             'placed_at' => 'datetime', 'accept_by' => 'datetime', 'accepted_at' => 'datetime', 'due_at' => 'datetime', 'closed_at' => 'datetime',
+            'delivered_at' => 'datetime', 'courier_fee' => 'decimal:2', 'courier_tries' => 'integer', 'told' => 'array',
         ];
     }
 
-    /** Still waiting for the customer, the shop, or a card payment to settle. */
+    /** Still waiting for the customer, the shop, a card payment to settle, or a courier. */
     public function scopeUnfinished(Builder $query): void
     {
         $query->where(fn (Builder $q) => $q->whereIn('state', [OnlineOrderState::AwaitingPayment, OnlineOrderState::Placed])
-            ->orWhere(fn (Builder $q) => $q->where('payment_method', 'card')->whereIn('payment_state', ['pending', 'authorised'])));
+            ->orWhere(fn (Builder $q) => $q->where('payment_method', 'card')->whereIn('payment_state', ['pending', 'authorised']))
+            ->orWhere(fn (Builder $q) => $q->whereNotNull('courier')->whereNull('delivered_at')));
     }
 
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'driver_id')->withTrashed();
+    }
+
+    /** Booked, or being booked right now. */
+    public function hasCourier(): bool
+    {
+        return $this->courier !== null;
+    }
+
+    /** Accepted, and not yet collected, delivered, cancelled or fully refunded. */
+    public function scopeInProgress(Builder $query): void
+    {
+        $query->where('state', OnlineOrderState::Accepted)->whereNull('delivered_at')
+            ->whereHas('order', fn (Builder $q) => $q->where('status', '!=', OrderStatus::Cancelled)->where('payment_status', '!=', PaymentStatus::Refunded)
+                ->where(fn (Builder $q) => $q->where('order_source', OrderSource::Delivery)->orWhere('status', '!=', OrderStatus::Completed)));
     }
 
     public function isDelivery(): bool

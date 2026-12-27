@@ -24,6 +24,7 @@ use App\Support\CurrentCustomer;
 use App\Support\Decimal;
 use App\Support\StoreVisit;
 use App\Support\TrackedOrder;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -141,10 +142,10 @@ class StoreCheckoutController extends Controller
         return response()->json(['key' => (new TrackedOrder($this->checked($this->find($token))))->key()])->header('Cache-Control', 'no-store');
     }
 
-    /** Development only: plays the part of the customer's bank. */
-    public function simulatePayment(SimulatedGateway $gateway, string $token): JsonResponse
+    /** Development and the demo brand only: plays the part of the customer's bank. */
+    public function simulatePayment(SimulatedGateway $gateway, TenantContext $context, string $token): JsonResponse
     {
-        abort_unless(app()->environment('local', 'testing'), 404);
+        abort_unless($context->tenant()->usesTestServices(), 404);
         $online = $this->find($token);
         abort_unless($online->payment_gateway === 'simulated' && $online->payment_ref !== null, 404);
         if ($online->payment_state === 'pending') {

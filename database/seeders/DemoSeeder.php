@@ -56,10 +56,10 @@ class DemoSeeder extends Seeder
 
     public function run(TenantProvisioner $provisioner): void
     {
-        $plan = Plan::create(['name' => 'Growth', 'max_shops' => 5, 'max_users' => 50]);
+        $plan = Plan::firstOrCreate(['name' => 'Demo'], ['max_shops' => 5, 'max_users' => 50, 'online_ordering' => true, 'is_active' => false]);
         $tenant = $provisioner->create([
             'name' => 'Burger Craft UK', 'slug' => 'burger-craft-uk', 'plan_id' => $plan->id, 'vat_number' => 'GB 123 4567 82',
-            'email' => 'hello@burgercraft.co.uk', 'phone' => '020 7946 0100', 'address' => "12 Example Street\nLondon", 'is_active' => true,
+            'email' => 'hello@burgercraft.co.uk', 'phone' => '020 7946 0100', 'address' => "12 Example Street\nLondon", 'is_active' => true, 'is_demo' => true,
         ], ['name' => 'Olivia Owner', 'email' => 'owner@burgercraft.co.uk', 'password' => 'password']);
 
         $this->context->runAs($tenant, fn () => $this->seedTenant($tenant));

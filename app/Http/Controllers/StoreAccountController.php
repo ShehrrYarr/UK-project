@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Services\DeliveryQuoter;
 use App\Services\LoyaltyService;
 use App\Support\CurrentCustomer;
+use App\Support\DemoLogins;
 use App\Support\ResetToken;
 use App\Support\StoreVisit;
 use App\Tenancy\TenantContext;
@@ -44,7 +45,7 @@ class StoreAccountController extends Controller
         return $this->view('store.account.show', [
             'customer' => $customer, 'rules' => $loyalty->rules(), 'balance' => $loyalty->balance($customer),
             'expiring' => $customer->points()->usable()->whereNotNull('expires_at')->orderBy('expires_at')->first(),
-            'orders' => $customer->orders()->with(['shop', 'order', 'driver'])->whereNotNull('placed_at')->latest('placed_at')->limit(20)->get(),
+            'orders' => $customer->orders()->with(['shop', 'order', 'driver', 'review'])->whereNotNull('placed_at')->latest('placed_at')->limit(20)->get(),
             'addresses' => $customer->addresses()->latest('updated_at')->get(),
         ]);
     }
@@ -89,6 +90,9 @@ class StoreAccountController extends Controller
         abort_unless($this->isOpen(), 404);
         $email = $request->validate(['email' => 'required|email|max:255'])['email'];
         $tenant = $this->context->tenant();
+        if ($tenant->is_demo) {
+            return back()->with('done', 'The demo sends no emails. The demo page shows a login you can use.');
+        }
         if ($customer = Customer::where('email', $email)->first()) {
             $link = $tenant->address('account/reset/'.ResetToken::make($customer));
             defer(fn () => rescue(fn () => Mail::to($customer->email)->send(new PasswordReset($tenant, $customer->name, $link))));
@@ -123,6 +127,7 @@ class StoreAccountController extends Controller
         // The email address is what resets the password, so changing it needs the password.
         if (Str::lower($data['email']) !== Str::lower($customer->email)) {
             $this->checkPassword($customer, $data['current_password'] ?? '', 'details');
+            $this->refuseForDemo($customer, 'email', 'details');
         }
         $customer->update(Arr::except($data, 'current_password'));
 
@@ -134,6 +139,7 @@ class StoreAccountController extends Controller
         $customer = $this->customer();
         $data = $request->validateWithBag('password', ['current_password' => 'required|string|max:200', 'password' => ['required', 'string', 'max:200', Password::min(8)]]);
         $this->checkPassword($customer, $data['current_password'], 'password');
+        $this->refuseForDemo($customer, 'password', 'password');
         $this->changePassword($customer, $data['password']);
 
         return redirect()->route('store.account')->with('done', 'Your new password is saved. Other devices are logged out.');
@@ -151,6 +157,7 @@ class StoreAccountController extends Controller
     {
         $customer = $this->customer();
         $this->checkPassword($customer, (string) $request->input('current_password'), 'delete');
+        $this->refuseForDemo($customer, 'current_password', 'delete');
         $this->current->logout();
         DB::transaction(function () use ($customer) {
             $customer->orders()->update(['customer_id' => null]);
@@ -204,6 +211,13 @@ class StoreAccountController extends Controller
     {
         if (! Hash::check($password, $customer->password)) {
             throw ValidationException::withMessages(['current_password' => 'That is not your current password.'])->errorBag($bag);
+        }
+    }
+
+    private function refuseForDemo(Customer $customer, string $field, string $bag): void
+    {
+        if (DemoLogins::isLocked($customer)) {
+            throw ValidationException::withMessages([$field => 'Visitors share this demo account, so this stays as it is. Create your own account to try it.'])->errorBag($bag);
         }
     }
 

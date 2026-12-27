@@ -69,7 +69,7 @@
                             </fieldset>
                         @endif
                         @if ($checkout['gateway'] === 'simulated')
-                            <p class="test-card"><b>Test payment.</b> No card is needed and nothing is charged. Real cards work once {{ $s->tenant->name }} adds its Stripe keys in Settings.</p>
+                            <p class="test-card"><b>Test payment.</b> No card is needed and nothing is charged.@unless ($s->tenant->is_demo) Real cards work once {{ $s->tenant->name }} adds its Stripe keys in Settings.@endunless</p>
                         @else
                             <div x-ref="card" class="card-box" wire:ignore></div>
                             <p class="hint"><i class="ri-lock-2-line" aria-hidden="true"></i> Your card is handled by Stripe. You are charged only when the shop confirms your order.</p>

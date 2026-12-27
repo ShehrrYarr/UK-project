@@ -3,7 +3,8 @@
 use App\Enums\UserRole;
 use App\Livewire\Concerns\{InteractsWithUi, WithTable};
 use App\Models\{Plan, Tenant, User};
-use App\Services\TenantProvisioner;
+use App\Exceptions\PosException;
+use App\Services\{DemoBrand, TenantProvisioner};
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -130,6 +131,17 @@ new #[Title('Tenants')] class extends Component
         $this->toast('Tenant saved.');
     }
 
+    /** Sets the demo brand up the first time. Afterwards it undoes whatever visitors changed. */
+    public function resetDemo(DemoBrand $demo): void
+    {
+        try {
+            $demo->reset();
+            $this->toast('The demo is ready.');
+        } catch (PosException $e) {
+            $this->toast($e->getMessage(), 'error');
+        }
+    }
+
     public function toggle(int $id): void
     {
         $tenant = Tenant::findOrFail($id);
@@ -168,6 +180,11 @@ new #[Title('Tenants')] class extends Component
 
 <div>
     <x-ui.header title="Tenants" parent="Platform">
+        @if (app(DemoBrand::class)->exists())
+            <button type="button" class="btn btn-light-warning" wire:loading.attr="disabled" wire:target="resetDemo" x-on:click="$confirm('Everything visitors changed in the demo brand is lost. Your real brands are not touched. This can take a minute.', () => $wire.resetDemo(), { button: 'Reset demo', title: 'Reset the demo?' })"><i class="ri-restart-line me-1"></i><span wire:loading.remove wire:target="resetDemo">Reset demo</span><span wire:loading wire:target="resetDemo">Resetting...</span></button>
+        @else
+            <button type="button" class="btn btn-light" wire:click="resetDemo" wire:loading.attr="disabled" wire:target="resetDemo"><i class="ri-flask-line me-1"></i><span wire:loading.remove wire:target="resetDemo">Set up demo brand</span><span wire:loading wire:target="resetDemo">Setting up...</span></button>
+        @endif
         <button type="button" class="btn btn-primary" wire:click="create"><i class="ri-add-line me-1"></i>New tenant</button>
     </x-ui.header>
 
@@ -184,7 +201,7 @@ new #[Title('Tenants')] class extends Component
         @foreach ($tenants as $tenant)
             <tr wire:key="{{ $tenant->id }}">
                 <td>
-                    <div class="fw-medium">{{ $tenant->name }}</div>
+                    <div class="fw-medium">{{ $tenant->name }} @if ($tenant->is_demo) <x-ui.badge color="warning">Demo</x-ui.badge> @endif</div>
                     <div class="text-muted fs-12">{{ $tenant->vat_number ? 'VAT '.$tenant->vat_number : 'No VAT number' }}</div>
                 </td>
                 <td>

@@ -24,14 +24,16 @@ Edit `.env`:
 
 | Setting | Value |
 |---|---|
-| `APP_ENV` | `production`. Anything else allows simulated card payments |
+| `APP_ENV` | `production`. Anything else allows simulated card payments for every brand |
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The platform's full address, such as `https://your-platform.co.uk/ufms` |
 | `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | A MySQL user of its own, not `root` |
 | `SESSION_SECURE_COOKIE` | `true` once HTTPS works |
 | `LOG_LEVEL` | `warning` |
-| `MAIL_...` | See step 5 |
-| `MAP_TILE_URL`, `MAP_ATTRIBUTION` | See step 6 |
+| `MAIL_...` | See step 6 |
+| `MAP_TILE_URL`, `MAP_ATTRIBUTION` | See step 7 |
+| `APP_NAME` | The product name on the front page and in GOD Mode, such as `Fryline` |
+| `WHATSAPP_NUMBER` | Your WhatsApp number with its country code. Without it the front page has no WhatsApp button |
 
 Then:
 
@@ -42,13 +44,25 @@ php artisan usfms:owner
 php artisan optimize
 ```
 
-`usfms:owner` asks for the platform owner's email and password. Run it again if the password is lost. **Do not run `--seed` on a live server.** The demo logins have public passwords, so the command refuses.
+`usfms:owner` asks for the platform owner's email and password. Run it again if the password is lost. **Do not run `--seed` on a live server.** Its platform owner login has a public password, so the command refuses. The demo brand is set up separately, in step 3.
 
 The web server must be able to write to `storage` and `bootstrap/cache`.
 
 **Keep a copy of `APP_KEY` somewhere safe.** Brands' Stripe, Uber and Twilio keys are encrypted with it. If it changes, every brand has to enter them again.
 
-## 3. Web server
+## 3. The demo brand
+
+The front page explains the system and lets visitors log in to a demo brand. Set the brand up once, either with **Set up demo brand** on the Tenants page in GOD Mode or with:
+
+```
+php artisan usfms:demo
+```
+
+The same button (now **Reset demo**) and command put it back to how it started. Nothing resets by itself, so do it before an important demonstration, and every week or so: the sample sales are from the days before the last reset. It takes up to a minute and never touches other brands.
+
+It is safe to run beside real brands. The demo always uses pretend card payments and couriers, sends no emails or texts, does not store payment keys, and its shared logins cannot be changed. To take the demo offline, suspend the brand on the Tenants page.
+
+## 4. Web server
 
 Only the `public` folder may be reachable from the internet, never the project folder.
 
@@ -101,7 +115,7 @@ server {
 
 With Apache, use `Alias /ufms /var/www/usfms/public` for the platform and a `VirtualHost` with `DocumentRoot /var/www/usfms/public` for each brand, both with `AllowOverride All`. For the subfolder, add `RewriteBase /ufms` under `RewriteEngine On` in `public/.htaccess` only if pages other than the first give "Not found". That line would break the brands' own domains, so prefer to put it in the platform's `Directory` block.
 
-## 4. The scheduler
+## 5. The scheduler
 
 One line in the server's crontab. Without it, orders nobody accepts are not closed and card reservations are not released.
 
@@ -109,15 +123,15 @@ One line in the server's crontab. Without it, orders nobody accepts are not clos
 * * * * * cd /var/www/usfms && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-## 5. Email
+## 6. Email
 
 Customers get order updates and password links by email, so the server needs a sending service, such as Amazon SES, Postmark or Mailgun. Set `MAIL_MAILER=smtp` with the host, port, username and password from that service, and `MAIL_FROM_ADDRESS` to an address on a domain you verified there. The brand's name appears as the sender, and replies go to the brand.
 
-## 6. Map
+## 7. Map
 
 The shop finder uses OpenStreetMap's own images by default, which are not meant for busy sites. Make a free account with a provider such as MapTiler, restrict its key to your domains, and set `MAP_TILE_URL` and `MAP_ATTRIBUTION`. `.env.example` has an example.
 
-## 7. Giving a brand its domain
+## 8. Giving a brand its domain
 
 1. The brand points its domain's DNS `A` record at your server.
 2. Add the `server` block above, then get a certificate: `certbot --nginx -d burgerking.com -d www.burgerking.com`
@@ -125,7 +139,7 @@ The shop finder uses OpenStreetMap's own images by default, which are not meant 
 
 From then on `/ufms/burgerking` redirects to `burgerking.com`, which is the storefront, and all of the brand's logins are at `burgerking.com/login`. Turn "Domain is live" off to go back.
 
-## 8. What each brand enters itself
+## 9. What each brand enters itself
 
 In Settings, logged in as Super Admin:
 
@@ -137,7 +151,7 @@ In Settings, logged in as Super Admin:
 
 **Test each one with its own test keys first**: place an order, accept it, refund it, and reject one. The simulated versions used in development never talk to these companies.
 
-## 9. Updating
+## 10. Updating
 
 ```
 php artisan down

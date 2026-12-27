@@ -112,3 +112,4 @@ a { color: inherit; } [x-cloak] { display: none !important; }
 .rate label:hover, .rate label:hover ~ label, .rate input:checked ~ label { color: #e8a100; } .rate input:focus-visible + label { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 3px; }
 @media (max-width: 40rem) { .site-header .account-button { margin-left: auto; width: 2.4rem; } .site-header .account-button + .basket-button { margin-left: 0; } .past-order { align-items: flex-start; } }
 .field textarea { border-radius: min(var(--radius), 1.5rem); }
+.demo-note { margin: 0; padding: .55rem 1rem; background: #111; color: #fff; text-align: center; font-size: .88rem; }

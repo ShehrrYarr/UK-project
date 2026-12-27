@@ -1,16 +1,19 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemoController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
+use App\Support\DemoLogins;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
-// Kept for the platform's demo and instructions page.
-Route::get('/', fn () => redirect('/god/login'));
+// ---- The platform's own front page, with the demo ----
+Route::get('/', [DemoController::class, 'page'])->name('landing');
+Route::post('demo/{role}', [DemoController::class, 'login'])->name('demo.login')->whereIn('role', array_keys(DemoLogins::ALL))->middleware('throttle:30,1');
 
 // Herozi demo pages, kept as a developer reference. Never available outside local.
 if (app()->environment('local')) {

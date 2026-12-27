@@ -3,10 +3,13 @@
 namespace App\Couriers;
 
 use App\Models\Integration;
+use App\Tenancy\TenantContext;
 
 /** The current brand's delivery company. */
 class CourierFactory
 {
+    public function __construct(private TenantContext $context) {}
+
     /** Null when the brand has not connected one. */
     public function current(): ?Courier
     {
@@ -15,13 +18,13 @@ class CourierFactory
             return new UberDirect($uber->credentials);
         }
 
-        return app()->environment('local', 'testing') ? app(SimulatedCourier::class) : null;
+        return $this->maySimulate() ? app(SimulatedCourier::class) : null;
     }
 
     /** The one a delivery was booked with, even if the brand has turned it off since. */
     public function named(string $key): Courier
     {
-        if ($key === 'simulated' && app()->environment('local', 'testing')) {
+        if ($key === 'simulated' && $this->maySimulate()) {
             return app(SimulatedCourier::class);
         }
         $uber = $key === 'uber' ? Integration::where('provider', 'uber')->first() : null;
@@ -30,5 +33,10 @@ class CourierFactory
         }
 
         return new UberDirect($uber->credentials);
+    }
+
+    private function maySimulate(): bool
+    {
+        return (bool) $this->context->tenant()?->usesTestServices();
     }
 }

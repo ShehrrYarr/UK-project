@@ -178,6 +178,11 @@ new #[Title('Settings')] class extends Component
 
     public function saveStripe(): void
     {
+        if (app(TenantContext::class)->tenant()->is_demo) {
+            $this->toast('Anyone can log in to the demo, so it does not store real keys. It uses test services instead.', 'info');
+
+            return;
+        }
         $this->stripe = array_map(trim(...), $this->stripe);
         $saved = Integration::where('provider', 'stripe')->first();
         $required = $saved ? 'nullable' : 'required';

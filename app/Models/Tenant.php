@@ -14,7 +14,7 @@ class Tenant extends Model
 
     /** First URL segments the platform uses itself. */
     public const RESERVED_SLUGS = [
-        '_template', 'admin', 'api', 'assets', 'build', 'css', 'fonts', 'god', 'images', 'js',
+        '_template', 'admin', 'api', 'assets', 'build', 'css', 'demo', 'fonts', 'god', 'images', 'js',
         'livewire', 'login', 'logout', 'public', 'storage', 'ufms', 'up', 'vendor',
     ];
 
@@ -50,6 +50,12 @@ class Tenant extends Model
         return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
     }
 
+    /** Pretend card payments and couriers: during development, and for the demo brand everywhere. */
+    public function usesTestServices(): bool
+    {
+        return $this->is_demo || app()->environment('local', 'testing');
+    }
+
     /** Tenants without a plan are unlimited. */
     public function hasOnlineOrdering(): bool
     {
@@ -81,6 +87,7 @@ class Tenant extends Model
         return [
             'domain_live' => 'boolean',
             'is_active' => 'boolean',
+            'is_demo' => 'boolean',
             'loyalty' => 'array',
         ];
     }

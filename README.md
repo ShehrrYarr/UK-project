@@ -1,9 +1,10 @@
-# USFMS
+# Fryline
 
 A management system for UK fast food brands. One installation serves many brands (tenants), each with its own shops, staff, stock, tills, kitchen screens and online ordering.
 
 | Who | Where they log in | What they do |
 |---|---|---|
+| Anyone | `/` | Front page with one-click demo logins and a guide |
 | Platform owner | `/god/login` | Brands, plans, domains |
 | Super Admin | `/{brand}/login` | Shops, staff, taxes, suppliers, purchases, stock transfers, reports, storefront design, promo codes, loyalty points, reviews |
 | Shop Admin | `/{brand}/login` | Menu, recipes, stock, wastage, discounts, opening hours, delivery areas |
@@ -32,7 +33,9 @@ php artisan storage:link
 php artisan serve
 ```
 
-`--seed` adds a demo brand at `/burger-craft-uk`. Every demo password is `password`.
+`--seed` adds a demo brand at `/burger-craft-uk`. Every demo password is `password`. The front page at `/` opens each of these logins with one click, except the platform owner's.
+
+To undo everything visitors changed in the demo, press **Reset demo** on the Tenants page in GOD Mode, or run `php artisan usfms:demo`. Other brands are not touched.
 
 | Demo login | Role |
 |---|---|

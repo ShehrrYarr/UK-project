@@ -29,6 +29,10 @@ class CustomerMessages
     public function later(int $onlineOrderId): void
     {
         $tenant = $this->context->tenant();
+        // Setting up the demo tells nobody, and a visitor to it could type in a stranger's address.
+        if ($this->context->isBypassed() || $tenant->is_demo) {
+            return;
+        }
         defer(fn () => $this->context->runAs($tenant, fn () => $this->send($tenant, $onlineOrderId)), "tell-{$onlineOrderId}")->always();
     }
 

@@ -91,7 +91,8 @@ class PosController extends Controller
 
         DB::transaction(function () use ($data) {
             $till = Till::where('is_active', true)->lockForUpdate()->findOrFail($data['till_id']);
-            if ($till->device_id !== null && $till->device_id !== $data['device_id']) {
+            // In the demo the next visitor simply takes over.
+            if ($till->device_id !== null && $till->device_id !== $data['device_id'] && ! $this->context->tenant()->is_demo) {
                 throw new PosException('This till is linked to another device. A Shop Admin can unlink it in Tills and settings.', 'till_taken', 409);
             }
             Till::where('device_id', $data['device_id'])->whereKeyNot($till->id)->update(['device_id' => null]);

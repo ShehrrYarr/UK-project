@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\DemoLogins;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,6 +24,11 @@ class User extends Authenticatable
     protected $fillable = ['name', 'email', 'password', 'is_active'];
 
     protected $hidden = ['password', 'pin_code', 'pin_offline', 'remember_token'];
+
+    protected static function booted(): void
+    {
+        static::updating(DemoLogins::protect(...));
+    }
 
     protected function casts(): array
     {

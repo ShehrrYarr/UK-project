@@ -3,10 +3,13 @@
 namespace App\Payments;
 
 use App\Models\Integration;
+use App\Tenancy\TenantContext;
 
 /** The current brand's way of taking card payments online. */
 class GatewayFactory
 {
+    public function __construct(private TenantContext $context) {}
+
     /** Null when the brand has not set up card payments. */
     public function current(): ?PaymentGateway
     {
@@ -34,6 +37,6 @@ class GatewayFactory
 
     private function maySimulate(): bool
     {
-        return app()->environment('local', 'testing');
+        return (bool) $this->context->tenant()?->usesTestServices();
     }
 }

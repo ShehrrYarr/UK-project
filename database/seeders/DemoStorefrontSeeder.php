@@ -36,7 +36,6 @@ class DemoStorefrontSeeder extends Seeder
     public function run(TenantContext $context): void
     {
         $tenant = Tenant::where('slug', 'burger-craft-uk')->firstOrFail();
-        $tenant->plan?->update(['online_ordering' => true]);
         $context->runAs($tenant, fn () => $this->open());
     }
 

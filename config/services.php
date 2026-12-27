@@ -35,6 +35,12 @@ return [
         ],
     ],
 
+    // The platform's own number, for the WhatsApp button on its front page. Empty hides the button.
+    'whatsapp' => [
+        'number' => env('WHATSAPP_NUMBER'),
+        'message' => env('WHATSAPP_MESSAGE', 'Hello, I have seen the Fryline demo and would like to know more for my business.'),
+    ],
+
     'postcodes' => [
         'url' => env('POSTCODES_URL', 'https://api.postcodes.io'),
     ],

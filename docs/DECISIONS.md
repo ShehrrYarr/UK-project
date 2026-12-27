@@ -101,7 +101,7 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - `ServeBrandDomain` does this by adding the slug to the incoming path and leaving it out of every link, so
   routes and controllers only know one form. The GOD panel does not exist on a brand's domain.
 - Impersonation stays on the platform address, because that is where the GOD session is.
-- The app can run in a subfolder such as `/ufms`. `/ufms` itself is kept for a demo page, to be built later.
+- The app can run in a subfolder such as `/ufms`. `/ufms` itself is the front page with the demo.
 
 ### Locations
 
@@ -119,7 +119,7 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - `php artisan online:tend` closes orders that ran out of time and repeats card payments that were interrupted.
   The live server must run `php artisan schedule:run` every minute.
 - Without Stripe keys, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
-  so the live server must have `APP_ENV=production`.
+  so the live server must have `APP_ENV=production`. The demo brand is the one exception.
 - Stripe, courier and SMS keys are stored encrypted with `APP_KEY`. Keep that key safe: without it they must be entered again.
 
 ### Delivery and messages (Phase 11)
@@ -149,3 +149,16 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - `php artisan migrate --seed` builds a full demo: till sales, 20 online orders, reviews, a customer with points and a driver with tips. It refuses to run with `APP_ENV=production`, because the demo passwords are public.
 - `php artisan usfms:owner` creates the platform owner on a live server, or gives them a new password.
 - The steps for a live server are in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Front page and demo
+
+Agreed with the owner on 27 December 2026.
+
+- The product is called **Fryline** on the front page and in GOD Mode (`APP_NAME`). The name was not checked for trademarks or domains.
+- The page at `/` is for restaurant owners and for people the owner demonstrates to: what the system does first, then the demo logins and a step-by-step guide. It has its own design, built around real pictures of the screens.
+- Every demo login opens with one click, and its email, password and till PIN are shown. The GOD Mode login is not on the page and cannot be opened this way.
+- No prices. Visitors ask on WhatsApp, through a shaking button at the bottom right with a message already written. The number is in `.env` (`WHATSAPP_NUMBER`), not in the code.
+- The owner resets the demo by hand: "Reset demo" on the Tenants page, or `php artisan usfms:demo`. If a reset fails, the old demo stays as it was.
+- The demo brand is marked `is_demo` in `tenants`. On any server it uses pretend card payments and couriers, sends no messages and refuses real keys. Real brands never get any of this.
+- Visitors can change everything in the demo except the email, password, PIN, role and status of the shared logins (`App\Support\DemoLogins`). A till used by one visitor can be taken over by the next.
+- One browser holds one staff login at a time. The page tells visitors to use a phone or a private window to watch two staff screens at once.

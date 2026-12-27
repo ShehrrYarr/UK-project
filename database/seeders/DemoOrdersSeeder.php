@@ -56,6 +56,7 @@ class DemoOrdersSeeder extends Seeder
             config(['mail.default' => 'array']); // nobody is told about made-up orders
             $this->today = now('Europe/London')->toImmutable();
             $mia = Customer::create(['name' => 'Mia Turner', 'phone' => '07700 900201', 'email' => 'mia@example.com', 'password' => 'password']);
+            $mia->addresses()->create(['address_line1' => '8 Example Road', 'town' => 'London', 'postcode' => 'NW1 8AB', 'delivery_notes' => 'Blue door']);
             foreach (self::PEOPLE as $code => $people) {
                 $shop = Shop::with(['hours', 'deliveryAreas'])->where('code', $code)->firstOrFail();
                 foreach (range(5, 1) as $day) {

@@ -45,6 +45,11 @@ new class extends Component
     public function save(string $provider): void
     {
         abort_unless(in_array($provider, ['uber', 'twilio'], true), 404);
+        if (app(TenantContext::class)->tenant()->is_demo) {
+            $this->toast('Anyone can log in to the demo, so it does not store real keys. It uses test services instead.', 'info');
+
+            return;
+        }
         $fields = $provider === 'uber' ? self::UBER : self::TWILIO;
         $this->{$provider} = array_map(trim(...), array_intersect_key($this->{$provider}, $fields));
         $saved = Integration::where('provider', $provider)->first();

@@ -10,7 +10,7 @@
     <meta property="og:title" content="{{ $s->tenant->name }}">
     <meta property="og:image" content="{{ $s->image('hero') }}">
     <meta name="theme-color" content="#ffffff">
-    @if ($s->preview) <meta name="robots" content="noindex"> @endif
+    @if ($s->preview || $s->tenant->is_demo) <meta name="robots" content="noindex"> @endif
     <link rel="icon" href="{{ $s->tenant->logoUrl() ?? asset('assets/images/Favicon.png') }}">
     <link rel="stylesheet" href="{{ $version('assets/css/icons.min.css') }}">
     <link rel="stylesheet" href="{{ $version('assets/css/store/store.css') }}">
@@ -23,6 +23,7 @@
 <body class="t-{{ $s->template }} {{ $bodyClass }}" style="{{ $s->colours() }}">
     <a class="skip" href="#main">Skip to content</a>
     <div x-data="store(@js($s->forBrowser()))" @if ($quiet) data-quiet @endif>
+        @if ($s->tenant->is_demo && ! $s->preview) <p class="demo-note">Demo shop. Nothing is cooked or charged. Use made-up details: other visitors can see them. <a href="{{ url('/') }}#demo">All demo logins</a></p> @endif
         @if ($s->content['announcement']) <p class="announcement">{{ $s->content['announcement'] }}</p> @endif
         @if (! $s->preview && ! request()->routeIs('store.order') && $current = $s->visit->currentOrder())
             <a class="order-strip" href="{{ route('store.order', ['token' => $current->token]) }}" wire:navigate>{{ (new \App\Support\TrackedOrder($current))->headline() }} <u>Follow your order</u></a>

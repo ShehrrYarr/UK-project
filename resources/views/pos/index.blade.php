@@ -29,8 +29,8 @@
         <div class="card-header"><h5 class="card-title mb-0">Which till is this device?</h5></div>
         <div class="card-body vstack gap-2">
             <template x-for="row in bundle?.tills || []" x-bind:key="row.id">
-                <button type="button" class="btn btn-lg btn-light hstack justify-content-between" x-bind:disabled="busy || (row.device_id && row.device_id !== device)" x-on:click="linkTill(row)">
-                    <span x-text="`${row.name} (${row.code})`"></span><span class="fs-12 text-muted" x-text="row.device_id ? 'Used on another device' : 'Free'"></span>
+                <button type="button" class="btn btn-lg btn-light hstack justify-content-between" x-bind:disabled="busy || ({{ $currentTenant->is_demo ? 'false' : 'true' }} && row.device_id && row.device_id !== device)" x-on:click="linkTill(row)">
+                    <span x-text="`${row.name} (${row.code})`"></span><span class="fs-12 text-muted" x-text="row.device_id ? '{{ $currentTenant->is_demo ? 'Take over' : 'Used on another device' }}' : 'Free'"></span>
                 </button>
             </template>
             <p class="text-muted mb-0" x-show="! bundle?.tills.length">This shop has no active tills. A Shop Admin can add one in Tills and settings.</p>

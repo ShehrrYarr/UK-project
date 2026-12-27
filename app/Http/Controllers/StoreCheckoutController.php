@@ -128,9 +128,8 @@ class StoreCheckoutController extends Controller
         $online = $this->find($token);
         abort_unless((new TrackedOrder($online))->canBeReviewed(), 403);
         $data = $request->validate(['rating' => 'required|integer|between:1,5', 'comment' => 'nullable|string|max:500'], ['rating.required' => 'Choose how many stars.']);
-        $names = preg_split('/\s+/', trim($online->customer_name));
         Review::firstOrCreate(['online_order_id' => $online->id], $data + [
-            'shop_id' => $online->shop_id, 'name' => mb_substr($names[0], 0, 50).(count($names) > 1 ? ' '.mb_strtoupper(mb_substr(end($names), 0, 1)).'.' : ''),
+            'shop_id' => $online->shop_id, 'name' => Review::shortName($online->customer_name),
         ]);
 
         return redirect()->route('store.order', ['token' => $token]);

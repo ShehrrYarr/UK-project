@@ -143,3 +143,9 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - **Reviews** can only be left on a completed online order, once, within 30 days. The brand chooses which appear. The storefront always states the total number and the average of all reviews, so the choice cannot mislead (Digital Markets, Competition and Consumers Act 2024).
 - **Driver tips** appear on the shift report and the Reports page per driver, for deliveries by the shop's own drivers. They are never part of sales, VAT or the cash drawer. Tips on courier deliveries go to the courier company.
 - **Tests run at midday UK time** (`tests/TestCase.php`), because sales "25 minutes ago" belong to the previous business day just after midnight.
+
+### Demo data and going live (Phase 13)
+
+- `php artisan migrate --seed` builds a full demo: till sales, 20 online orders, reviews, a customer with points and a driver with tips. It refuses to run with `APP_ENV=production`, because the demo passwords are public.
+- `php artisan usfms:owner` creates the platform owner on a live server, or gives them a new password.
+- The steps for a live server are in [DEPLOYMENT.md](DEPLOYMENT.md).

@@ -1,66 +1,60 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# USFMS
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A management system for UK fast food brands. One installation serves many brands (tenants), each with its own shops, staff, stock, tills, kitchen screens and online ordering.
 
-## About Laravel
+| Who | Where they log in | What they do |
+|---|---|---|
+| Platform owner | `/god/login` | Brands, plans, domains |
+| Super Admin | `/{brand}/login` | Shops, staff, taxes, suppliers, purchases, stock transfers, reports, storefront design, promo codes, loyalty points, reviews |
+| Shop Admin | `/{brand}/login` | Menu, recipes, stock, wastage, discounts, opening hours, delivery areas |
+| Cashier | `/{brand}/login` | Till (also works offline) and online orders |
+| Kitchen | `/{brand}/login` | Kitchen screen |
+| Driver | `/{brand}/login` | Their deliveries, on a phone |
+| Customer | `/{brand}` | Order online, with or without an account |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Built with Laravel 12, Livewire 3 with Volt, MySQL and the Herozi Bootstrap 5 template.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Run it on your computer
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+You need PHP 8.2 or newer, Composer and MySQL 8 or newer.
 
-## Learning Laravel
+```
+composer install
+cp .env.example .env
+php artisan key:generate
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Create an empty database called `usfms`, check the `DB_` lines in `.env`, then:
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+```
+php artisan migrate --seed
+php artisan storage:link
+php artisan serve
+```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+`--seed` adds a demo brand at `/burger-craft-uk`. Every demo password is `password`.
 
-## Laravel Sponsors
+| Demo login | Role |
+|---|---|
+| `god@platform.co.uk` | Platform owner, at `/god/login` |
+| `owner@burgercraft.co.uk` | Super Admin |
+| `camden.admin@burgercraft.co.uk`, `manchester.admin@burgercraft.co.uk` | Shop Admin, till PINs 9001 and 9002 |
+| `camden.cashier@burgercraft.co.uk`, `manchester.cashier@burgercraft.co.uk` | Cashier, till PINs 1001 and 1002 |
+| `camden.kitchen@burgercraft.co.uk` | Kitchen |
+| `camden.driver@burgercraft.co.uk` | Driver |
+| `mia@example.com` | Customer, at `/burger-craft-uk/account/login` |
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+On your computer, card payments and couriers are simulated until a brand enters its own keys, and emails are written to `storage/logs/laravel.log`.
 
-### Premium Partners
+## Tests
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+The tests use their own MySQL database, `usfms_testing`.
 
-## Contributing
+```
+php artisan test
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## More
 
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- [Going live](docs/DEPLOYMENT.md): server, domains, email, map and payment keys
+- [Decisions](docs/DECISIONS.md): what was agreed and how it works

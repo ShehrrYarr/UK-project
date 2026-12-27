@@ -15,6 +15,8 @@ new #[Title('Settings')] class extends Component
 {
     use InteractsWithUi, WithFileUploads;
 
+    public const TABS = ['design' => 'Template', 'content' => 'Content', 'pages' => 'Privacy and terms', 'payments' => 'Card payments', 'connections' => 'Couriers and texts'];
+
     #[Url]
     public string $tab = 'design';
 
@@ -39,6 +41,7 @@ new #[Title('Settings')] class extends Component
     {
         abort_unless($context->tenant()->hasOnlineOrdering(), 404);
         $storefront = Storefront::current();
+        $this->tab = array_key_exists($this->tab, self::TABS) ? $this->tab : 'design'; // it comes from the address bar
         $this->template = $storefront->template;
         $this->content = array_replace_recursive(Storefront::blankContent(), $storefront->content);
     }
@@ -245,7 +248,7 @@ new #[Title('Settings')] class extends Component
     </div>
 
     <ul class="nav nav-tabs mb-4" role="tablist">
-        @foreach (['design' => 'Template', 'content' => 'Content', 'pages' => 'Privacy and terms', 'payments' => 'Card payments', 'connections' => 'Couriers and texts'] as $key => $label)
+        @foreach ($this::TABS as $key => $label)
             <li class="nav-item" role="presentation"><button type="button" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" class="nav-link {{ $tab === $key ? 'active' : '' }}" wire:click="$set('tab', '{{ $key }}')">{{ $label }}</button></li>
         @endforeach
     </ul>

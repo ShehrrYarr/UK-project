@@ -8,6 +8,7 @@ use App\Models\TaxRate;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\TenantProvisioner;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -132,5 +133,27 @@ class GodModeTest extends TestCase
         Volt::test('tenant.login')->set('email', 'owner@example.com')->set('password', 'secret-password')
             ->call('login')->assertRedirect(url('/grill-house/home'));
         $this->assertSame(0, Shop::count());
+    }
+
+    public function test_owner_command_creates_a_login_and_resets_its_password(): void
+    {
+        $this->artisan('usfms:owner')->expectsQuestion('Email address', 'boss@example.com')->expectsQuestion('Name', 'Pat Boss')
+            ->expectsQuestion('Password', 'first-long-password')->expectsQuestion('The same password again', 'a typo')->assertFailed();
+        $find = fn () => $this->context()->withoutTenant(fn () => User::where('email', 'boss@example.com')->first());
+        $this->assertNull($find());
+
+        $this->artisan('usfms:owner')->expectsQuestion('Email address', 'boss@example.com')->expectsQuestion('Name', 'Pat Boss')
+            ->expectsQuestion('Password', 'first-long-password')->expectsQuestion('The same password again', 'first-long-password')->assertSuccessful();
+        $this->artisan('usfms:owner')->expectsQuestion('Email address', 'boss@example.com')
+            ->expectsQuestion('New password for Pat Boss', 'second-long-password')->expectsQuestion('The same password again', 'second-long-password')->assertSuccessful();
+        $this->assertSame([UserRole::God, null, true], [$find()->role, $find()->tenant_id, $find()->is_active]);
+        $this->assertTrue(password_verify('second-long-password', $find()->password));
+    }
+
+    public function test_demo_logins_cannot_reach_a_live_server(): void
+    {
+        $this->app['env'] = 'production';
+        $this->expectExceptionMessage('public passwords');
+        app(DatabaseSeeder::class)->run($this->context());
     }
 }

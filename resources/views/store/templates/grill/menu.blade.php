@@ -3,10 +3,10 @@
         <h1 class="visually-hidden">Menu</h1>
         <x-store.tabs :$s />
         <x-store.empty :$s />
-        @foreach ($s->categories() as $category)
+        @foreach ($s->sections() as $category)
             <section data-category="{{ $category['id'] }}" class="menu-block wrap">
                 <h2>{{ $category['name'] }}</h2>
-                <div class="tiles">@foreach ($category['items'] as $item) <x-store.card :$item /> @endforeach</div>
+                <div class="tiles">@foreach ($category['items'] as $item) <x-store.card :$item :mark="! isset($category['highlight'])" /> @endforeach</div>
             </section>
         @endforeach
     </div>

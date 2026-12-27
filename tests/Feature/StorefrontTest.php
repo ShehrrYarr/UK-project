@@ -130,13 +130,13 @@ class StorefrontTest extends TestCase
     public function test_online_menu_uses_online_prices_and_hides_items(): void
     {
         $burger = MenuItem::where('name', 'Burger CAM')->sole();
-        $burger->update(['price_online' => '6.10', 'is_featured' => true]);
+        $burger->update(['price_online' => '6.10', 'featured_rank' => 0]);
         $this->makeMenuItem($this->shop, 'Staff meal', [], ['is_online' => false]);
         ServiceFee::create(['shop_id' => $this->shop->id, 'name' => 'Bag', 'type' => 'fixed', 'value' => '0.10', 'applies_to' => 'takeaway', 'is_automatic' => true, 'is_active' => true]);
         ServiceFee::create(['shop_id' => $this->shop->id, 'name' => 'Table service', 'type' => 'percent', 'value' => '10', 'applies_to' => 'eat_in', 'is_automatic' => true, 'is_active' => true]);
 
         $menu = app(OnlineMenu::class)->forBrowser($this->shop);
-        $this->assertSame([['Burger CAM', 610, true]], array_map(fn ($item) => [$item['name'], $item['takeaway'], $item['featured']], $menu['items']));
+        $this->assertSame([['Burger CAM', 610, null, 0]], array_map(fn ($item) => [$item['name'], $item['takeaway'], $item['liked'], $item['featured']], $menu['items']));
         $this->assertSame(['Bag'], array_column($menu['fees'], 'name'));
 
         // The till adds VAT on top, but shoppers must see the full price.
@@ -199,11 +199,11 @@ class StorefrontTest extends TestCase
 
     public function test_online_settings_are_copied_with_the_menu(): void
     {
-        MenuItem::where('name', 'Burger CAM')->update(['price_online' => '9.99', 'is_online' => false, 'is_featured' => true]);
+        MenuItem::where('name', 'Burger CAM')->update(['price_online' => '9.99', 'is_online' => false, 'liked_rank' => 3, 'featured_rank' => 1]);
         $new = $this->makeShop('NEW');
         app(MenuCopier::class)->copy($this->shop, $new);
         $copy = MenuItem::where('shop_id', $new->id)->sole();
-        $this->assertSame(['9.99', false, true], [$copy->price_online, $copy->is_online, $copy->is_featured]);
+        $this->assertSame(['9.99', false, 3, 1], [$copy->price_online, $copy->is_online, $copy->liked_rank, $copy->featured_rank]);
     }
 
     public function test_text_colour_stays_readable(): void

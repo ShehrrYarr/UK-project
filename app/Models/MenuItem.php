@@ -12,6 +12,11 @@ class MenuItem extends ShopModel
 {
     use SoftDeletes;
 
+    /** The lists customers see before the rest of the online menu. The place in each is in "{key}_rank". */
+    public const HIGHLIGHTS = ['liked' => 'Most liked', 'featured' => 'Featured'];
+
+    public const MAX_HIGHLIGHTS = 8;
+
     protected function casts(): array
     {
         return [
@@ -19,7 +24,8 @@ class MenuItem extends ShopModel
             'price_takeaway' => 'decimal:2',
             'price_online' => 'decimal:2',
             'is_online' => 'boolean',
-            'is_featured' => 'boolean',
+            'liked_rank' => 'integer',
+            'featured_rank' => 'integer',
             'is_active' => 'boolean',
         ];
     }

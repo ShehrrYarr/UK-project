@@ -57,7 +57,7 @@ class DemoMenuTest extends TestCase
         foreach (DemoMenu::photos() as $name => $photo) {
             $this->assertFileExists(dirname(__DIR__, 2)."/public/assets/images/store/{$photo}.jpg", $name);
         }
-        $this->assertSame([], array_diff(DemoMenu::FEATURED, array_keys(DemoMenu::photos())));
+        $this->assertSame([], array_diff([...DemoMenu::LIKED, ...DemoMenu::FEATURED], array_keys(DemoMenu::photos())));
     }
 
     public function test_extras_and_meals_fit_the_dishes_they_are_on(): void

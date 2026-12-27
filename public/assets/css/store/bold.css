@@ -23,3 +23,7 @@ body { font-size: 1.06rem; font-weight: 500; }
 .menu-block { padding-top: 2.75rem; } .menu-block h2 { font-size: clamp(2.6rem, 8vw, 5.5rem); margin-bottom: 1.1rem; } .menu-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 30rem) { .menu-grid, .hits-grid { gap: .6rem; } .card-about { display: none; } .card-name { font-size: 1.1rem; } }
 @media (min-width: 52rem) { .hero-row { grid-template-columns: 5fr 7fr; align-items: end; } .hero-order { padding-bottom: 3rem; } .menu-grid { grid-template-columns: repeat(3, 1fr); } .hits-grid { grid-template-columns: repeat(4, 1fr); } .hits-grid .dish-card { grid-template-rows: 1fr auto; } .hits-grid .card-photo { height: 100%; aspect-ratio: auto; min-height: 13rem; } .hits-grid .dish-card:first-child { grid-column: span 2; grid-row: span 2; } .hits-grid .dish-card:first-child .card-photo { height: 100%; aspect-ratio: auto; } .hits-grid .dish-card:first-child { grid-template-rows: 1fr auto; } .hits-grid .dish-card:first-child .card-name { font-size: 2.4rem; } .about { grid-template-columns: 1fr 1fr; align-items: center; gap: 3rem; } }
+
+/* The dish's list, on its photo. */
+.mark { position: absolute; top: .6rem; left: .6rem; z-index: 1; }
+@media (min-width: 52rem) { .hits-grid:not(:has(> :nth-child(5))) .dish-card:first-child { grid-column: auto; grid-row: auto; } .hits-grid:not(:has(> :nth-child(5))) .card-photo { aspect-ratio: 1; min-height: 0; height: auto; } .hits-grid:not(:has(> :nth-child(5))) .dish-card:first-child .card-name { font-size: 1.35rem; } }

@@ -7,9 +7,11 @@
     </section>
     <div class="checks" aria-hidden="true"></div>
     <x-store.offers :$s />
-    @if ($s->shows('featured') && $s->featured(6)->isNotEmpty())
-        <section class="specials wrap"><h2>House specials</h2><div class="plates">@foreach ($s->featured(6) as $item) <x-store.card :$item /> @endforeach</div>
-            <a class="btn" href="{{ $s->link('menu') }}" wire:navigate>Open the menu</a></section>
+    @if ($s->shows('featured'))
+        @foreach ($s->highlights(6) as $list)
+            <section class="specials wrap"><h2>{{ $list['name'] }}</h2><div class="plates">@foreach ($list['items'] as $item) <x-store.card :$item :mark="false" /> @endforeach</div>
+                @if ($loop->last) <a class="btn" href="{{ $s->link('menu') }}" wire:navigate>Open the menu</a> @endif</section>
+        @endforeach
     @endif
     <x-store.about :$s />
     <x-store.reviews :$s title="Regulars say" />

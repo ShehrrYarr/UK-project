@@ -129,6 +129,7 @@ class Navigation
             $items = ['Overview' => [['Dashboard', 'ri-dashboard-line', $to('dashboard')]]] + $items + [
                 'Menu' => [
                     ['Menu items', 'ri-restaurant-2-line', $to('menu')],
+                    ...($this->context->tenant()->hasOnlineOrdering() ? [['Highlights', 'ri-star-line', $to('highlights')]] : []),
                     ['Modifiers', 'ri-list-settings-line', $to('modifiers')],
                     ['Discounts', 'ri-coupon-3-line', $to('discounts')],
                 ],

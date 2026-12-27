@@ -16,3 +16,7 @@
 .tabs { border-bottom: 1px solid var(--line); } .tabs button { font: 700 1.3rem/1 var(--head); text-transform: uppercase; color: var(--muted); padding-inline: .6rem; border-radius: 0; border-bottom: 3px solid transparent; } .tabs [aria-current=true] { color: var(--text); border-color: var(--brand); } .menu-block { padding-top: 2.75rem; }
 @media (min-width: 40rem) { .tiles { grid-template-columns: repeat(2, 1fr); } .cuts-grid { grid-template-columns: repeat(6, 1fr); } .cuts-grid .dish-card { grid-column: span 2; min-height: 21rem; } .cuts-grid .dish-card:first-child { grid-column: 1 / -1; min-height: 27rem; } .cuts-grid .dish-card:first-child .card-name, .cuts-grid .dish-card:first-child .card-price { font-size: 3rem; } }
 @media (min-width: 62rem) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+
+/* The dish's list, on its photo. */
+.mark { position: absolute; top: .6rem; left: .6rem; z-index: 1; }
+@media (min-width: 40rem) { .cuts-grid:not(:has(> :nth-child(4))) .dish-card:not(:only-child) { grid-column: span 2; min-height: 21rem; } .cuts-grid:not(:has(> :nth-child(3))) .dish-card:not(:only-child) { grid-column: span 3; } .cuts-grid:not(:has(> :nth-child(4))) .dish-card:not(:only-child) :is(.card-name, .card-price) { font-size: 1.7rem; } }

@@ -252,10 +252,10 @@
       active: null,
       init() {
         const sections = [...this.$root.querySelectorAll('[data-category]')];
-        this.active = Number(sections[0]?.dataset.category);
+        this.active = sections[0]?.dataset.category;
         this.observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
-          this.active = Number(entry.target.dataset.category);
+          this.active = entry.target.dataset.category;
           const tab = this.$root.querySelector(`[data-tab="${this.active}"]`);
           tab?.parentElement.scrollTo({ left: tab.offsetLeft - tab.parentElement.firstElementChild.offsetLeft - 40, behavior: 'smooth' });
         }), { rootMargin: '-25% 0px -65%' });

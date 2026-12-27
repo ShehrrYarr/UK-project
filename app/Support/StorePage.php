@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\MenuItem;
 use App\Models\Review;
 use App\Models\Shop;
 use App\Models\Storefront;
@@ -93,12 +94,22 @@ class StorePage
         return collect($this->menu['items'] ?? [])->reject(fn (array $item) => $item['hidden'])->values();
     }
 
-    /** @return Collection<int, array<string, mixed>> starred items, topped up from the start of the menu */
-    public function featured(int $count): Collection
+    /**
+     * The shop's "Most liked" and "Featured" dishes, in the order it chose. Empty lists are left out.
+     *
+     * @return Collection<int, array{id: string, name: string, highlight: true, items: Collection<int, array<string, mixed>>}>
+     */
+    public function highlights(int $count = MenuItem::MAX_HIGHLIGHTS): Collection
     {
-        [$starred, $rest] = $this->items()->partition(fn (array $item) => $item['featured']);
+        return collect(MenuItem::HIGHLIGHTS)
+            ->map(fn (string $name, string $list) => ['id' => $list, 'name' => $name, 'highlight' => true, 'items' => $this->items()->whereNotNull($list)->sortBy($list)->take($count)->values()])
+            ->filter(fn (array $list) => $list['items']->isNotEmpty())->values();
+    }
 
-        return $starred->concat($rest->sortByDesc(fn (array $item) => $item['image'] !== null))->take($count)->values();
+    /** @return Collection<int, array<string, mixed>> the whole menu page: the highlights, then every category */
+    public function sections(): Collection
+    {
+        return $this->highlights()->concat($this->categories());
     }
 
     /** @return Collection<int, array{id: int, name: string, items: Collection<int, array<string, mixed>>}> */

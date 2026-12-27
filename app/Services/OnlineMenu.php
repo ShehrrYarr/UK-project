@@ -20,7 +20,7 @@ class OnlineMenu
     public function current(Shop $shop): array
     {
         $catalog = $this->menus->build($shop);
-        $online = MenuItem::where('shop_id', $shop->id)->get(['id', 'is_online', 'is_featured', 'price_online'])->keyBy('id');
+        $online = MenuItem::where('shop_id', $shop->id)->get(['id', 'is_online', 'liked_rank', 'featured_rank', 'price_online'])->keyBy('id');
         $addVat = fn (int $pence, int $rate) => $catalog['prices_include_vat'] ? $pence : $pence + intdiv(2 * $pence * $rate + 10000, 20000);
         $default = max([0, ...array_column($catalog['items'], 'rate')]);
 
@@ -31,7 +31,8 @@ class OnlineMenu
                 'takeaway' => $addVat($price, $item['type'] === 'combo' ? $default : $item['rate']),
                 // Still needed when it is a choice in a meal, so it is marked rather than removed.
                 'hidden' => ! $settings->is_online,
-                'featured' => $settings->is_featured,
+                'liked' => $settings->liked_rank,
+                'featured' => $settings->featured_rank,
                 'slots' => array_map(fn (array $slot) => ['options' => array_map(fn (array $option) => ['upcharge' => $addVat($option['upcharge'], $default)] + $option, $slot['options'])] + $slot, $item['slots']),
             ] + $item;
             unset($catalog['items'][$i]['eat_in']);

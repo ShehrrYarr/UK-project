@@ -148,6 +148,17 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - **Driver tips** appear on the shift report and the Reports page per driver, for deliveries by the shop's own drivers. They are never part of sales, VAT or the cash drawer. Tips on courier deliveries go to the courier company.
 - **Tests run at midday UK time** (`tests/TestCase.php`), because sales "25 minutes ago" belong to the previous business day just after midnight.
 
+### Most liked and Featured (Phase 18)
+
+Agreed with the owner on 28 December 2026.
+
+- Each shop has two lists, **Most liked** and **Featured**. Customers see them as the first sections and tabs of the menu, and on the brand's front page. The switch for the front page is under Settings, with the other sections.
+- The Shop Admin (or Super Admin) manages them on the **Highlights** page: up to 8 dishes in each, in the order customers see. The front page shows as many as its template has room for (4 to 8).
+- The owner chose free picking for "Most liked", without sales figures. Customers read that name as a fact and UK law does not allow misleading claims, so the page reminds staff to pick dishes customers really like.
+- An empty list is not shown and never filled automatically. Dishes that are off sale or hidden online are left out.
+- In its usual category a dish has a small label on its photo. A dish in both lists shows only "Most liked".
+- The place in a list is `liked_rank` or `featured_rank` in `menu_items`. The old `is_featured` column is not used any more. It stays so that the previous release still runs after a rollback.
+
 ### Demo data and going live (Phase 13)
 
 - `php artisan migrate --seed` builds a full demo: till sales, 20 online orders, reviews, a customer with points and a driver with tips. It refuses to run with `APP_ENV=production`, because the demo passwords are public.

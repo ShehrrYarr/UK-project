@@ -11,8 +11,10 @@
         </section>
     @endif
     <x-store.offers :$s />
-    @if ($s->shows('featured') && $s->featured(6)->isNotEmpty())
-        <section class="picks wrap"><h2>Popular today</h2><div class="picks-grid">@foreach ($s->featured(6) as $item) <x-store.card :$item /> @endforeach</div></section>
+    @if ($s->shows('featured'))
+        @foreach ($s->highlights(6) as $list)
+            <section class="picks wrap"><h2>{{ $list['name'] }}</h2><div class="picks-grid">@foreach ($list['items'] as $item) <x-store.card :$item :mark="false" /> @endforeach</div></section>
+        @endforeach
     @endif
     <x-store.about :$s />
     <x-store.reviews :$s />

@@ -284,8 +284,10 @@ final class DemoMenu
                 'Fries for the table' => [3, ['Fries' => '0', 'Peri-Peri Fries' => '0.50']], 'Four cans' => [4, ['Soft Drink Can' => '0', 'Diet Cola Can' => '0', 'Orange Can' => '0', 'Lemonade Can' => '0']]]],
     ];
 
-    /** Shown first on the website. */
-    public const FEATURED = ['Burger Meal', 'Double Cheese Smash Burger', 'Classic Zinger Burger', 'Korean Chicken Burger', 'Peri-Peri Chicken Wrap', 'Loaded Fries', 'Cookies and Cream Shake', 'Family Box'];
+    /** The two lists customers see first, in order. */
+    public const LIKED = ['Double Cheese Smash Burger', 'Peri-Peri Chicken Wrap', 'Loaded Fries', 'Classic Zinger Burger', 'Mozzarella Sticks', 'Family Box'];
+
+    public const FEATURED = ['Burger Meal', 'Korean Chicken Burger', 'Double Cheese Smash Burger', 'Cookies and Cream Shake', 'Family Box'];
 
     /** @return array<string, string> photo by dish and meal */
     public static function photos(): array

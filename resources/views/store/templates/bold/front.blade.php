@@ -9,14 +9,16 @@
         </div>
     </section>
     <x-store.offers :$s />
-    @if ($s->shows('featured') && $s->featured(5)->isNotEmpty())
-        <section class="hits">
-            <div class="wrap">
-                <h2>The big ones</h2>
-                <div class="hits-grid">@foreach ($s->featured(5) as $item) <x-store.card :$item /> @endforeach</div>
-                <a class="btn" href="{{ $s->link('menu') }}" wire:navigate>See the whole menu</a>
-            </div>
-        </section>
+    @if ($s->shows('featured'))
+        @foreach ($s->highlights(5) as $list)
+            <section class="hits">
+                <div class="wrap">
+                    <h2>{{ $list['name'] }}</h2>
+                    <div class="hits-grid">@foreach ($list['items'] as $item) <x-store.card :$item :mark="false" /> @endforeach</div>
+                    @if ($loop->last) <a class="btn" href="{{ $s->link('menu') }}" wire:navigate>See the whole menu</a> @endif
+                </div>
+            </section>
+        @endforeach
     @endif
     <x-store.about :$s />
     <x-store.reviews :$s />

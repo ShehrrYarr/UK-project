@@ -30,7 +30,13 @@ class DemoStorefrontSeeder extends Seeder
         foreach (DemoMenu::photos() as $name => $photo) {
             $path = "menu/demo/{$photo}.jpg";
             Storage::disk('public')->put($path, file_get_contents(public_path("assets/images/store/{$photo}.jpg")));
-            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $path, 'is_featured' => in_array($name, DemoMenu::FEATURED, true)]);
+            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $path]);
+        }
+
+        foreach (['liked_rank' => DemoMenu::LIKED, 'featured_rank' => DemoMenu::FEATURED] as $rank => $names) {
+            foreach ($names as $place => $name) {
+                MenuItem::where('name', $name)->update([$rank => $place]);
+            }
         }
 
         $this->shop('CAM', 51.541552, -0.145694, 'distance');

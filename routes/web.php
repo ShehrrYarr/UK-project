@@ -114,7 +114,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Route::get('/', [SessionController::class, 'shopHome'])->name('home');
 
         Route::middleware('tenant.access:super_admin,shop_admin')->group(function () {
-            foreach (['dashboard', 'menu', 'modifiers', 'discounts', 'stock', 'transfers', 'orders', 'shifts', 'staff', 'settings'] as $page) {
+            foreach (['dashboard', 'menu', 'highlights', 'modifiers', 'discounts', 'stock', 'transfers', 'orders', 'shifts', 'staff', 'settings'] as $page) {
                 Volt::route($page, "shop.{$page}")->name($page);
             }
             Volt::route('taxes', 'tenant.taxes')->name('taxes');

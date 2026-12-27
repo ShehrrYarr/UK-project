@@ -52,7 +52,7 @@ new #[Title('Settings')] class extends Component
             'storefront' => Storefront::current(), 'templates' => StoreTemplates::ALL, 'defaults' => StoreTemplates::get($this->template),
             'onlineShops' => $finder->shops()->count(), 'address' => $context->tenant()->address(), 'logoUrl' => $context->tenant()->logoUrl(),
             'stripeAny' => Integration::where('provider', 'stripe')->first(), 'stripeWebhook' => $context->tenant()->address('stripe/webhook'),
-            'sectionNames' => ['offers' => 'Offers', 'featured' => 'Featured dishes', 'about' => 'About us', 'reviews' => 'Reviews', 'shops' => 'List of shops'],
+            'sectionNames' => ['offers' => 'Offers', 'featured' => 'Most liked and Featured', 'about' => 'About us', 'reviews' => 'Reviews', 'shops' => 'List of shops'],
         ];
     }
 

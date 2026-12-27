@@ -48,7 +48,7 @@ new #[Title('Kitchen')] class extends Component
     }
 }; ?>
 
-<div wire:poll.3s.keep-alive x-data="kitchen({{ now()->getTimestampMs() }}, {{ $minutes }})" data-latest="{{ $latest }}">
+<div wire:poll.3s.keep-alive x-data="kitchen({{ $minutes }})" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
     <x-ui.header title="Kitchen" parent="Service">
         <span wire:ignore><button type="button" class="btn btn-lg" x-bind:class="sound ? 'btn-primary' : 'btn-light'" x-on:click="toggleSound()"><i class="me-1" x-bind:class="sound ? 'ri-volume-up-line' : 'ri-volume-mute-line'"></i><span x-text="sound ? 'Sound on' : 'Sound off'"></span></button></span>
     </x-ui.header>

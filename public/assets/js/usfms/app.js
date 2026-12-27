@@ -30,6 +30,30 @@
 
   window.addEventListener('toast', (e) => window.usfms.toast(e.detail.message, e.detail.type));
 
+  // ---- Sounds ----
+  // Browsers only allow sound after a click or key press, so the first one switches it on.
+  let audio = null;
+  const wake = () => { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume(); };
+  ['pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, wake, true));
+  window.usfms.chime = async (notes, patience = 400) => {
+    wake();
+    // Starting takes a moment; without permission it never finishes.
+    if (audio.state !== 'running') await Promise.race([audio.resume(), new Promise((done) => setTimeout(done, patience))]);
+    if (audio.state !== 'running') return false; // played later it would only be confusing
+    notes.forEach((frequency, i) => {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      const start = audio.currentTime + i * 0.25;
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.6, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.23);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.23);
+    });
+    return true;
+  };
+
   // ---- Modals (Bootstrap) ----
   const modal = (id) => {
     const el = document.getElementById(id);
@@ -175,13 +199,14 @@
     // Kitchen screen: timers, and a sound when a newer order appears. The timers are plain
     // elements that Livewire ignores: a refresh that lands after leaving the page would
     // otherwise evaluate Alpine expressions whose component no longer exists.
-    Alpine.data('kitchen', (serverTime, minutes) => ({
-      offset: serverTime - Date.now(), // the screen's own clock may be wrong
-      sound: localStorage.getItem('usfms-kitchen:sound') === '1',
+    // x-data must read the same on every refresh, or Alpine starts over and never sees a newer order.
+    Alpine.data('kitchen', (minutes, rings = true) => ({
+      offset: 0, // the screen's own clock may be wrong
+      sound: rings && localStorage.getItem('usfms-kitchen:sound') !== '0',
       latest: null,
-      audio: null,
       timer: null,
       init() {
+        this.offset = this.$root.dataset.now - Date.now();
         this.latest = Number(this.$root.dataset.latest);
         this.timer = setInterval(() => {
           this.$root.querySelectorAll('[data-placed]').forEach((el) => this.show(el));
@@ -189,33 +214,160 @@
           if (latest > this.latest) { this.latest = latest; if (this.sound) this.beep(); }
         }, 1000);
       },
-      destroy() { clearInterval(this.timer); this.audio?.close(); },
+      destroy() { clearInterval(this.timer); },
       toggleSound() {
         this.sound = !this.sound;
         localStorage.setItem('usfms-kitchen:sound', this.sound ? '1' : '0');
         if (this.sound) this.beep();
       },
-      beep() {
-        this.audio ??= new AudioContext();
-        this.audio.resume();
-        [0, 0.25, 0.5].forEach((delay) => {
-          const tone = this.audio.createOscillator();
-          const volume = this.audio.createGain();
-          const start = this.audio.currentTime + delay;
-          tone.frequency.value = 880;
-          volume.gain.setValueAtTime(0.4, start);
-          volume.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
-          tone.connect(volume).connect(this.audio.destination);
-          tone.start(start);
-          tone.stop(start + 0.2);
-        });
-      },
+      beep() { window.usfms.chime([880, 880, 880], 3000); },
       show(el) {
         const s = Math.max(0, Math.floor((Date.now() + this.offset - el.dataset.placed) / 1000));
         const pad = (n) => String(n).padStart(2, '0');
         const share = s / (minutes * 60);
         el.textContent = s < 3600 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m`;
         el.className = `badge fs-5 ${share < 0.5 ? 'bg-success' : (share < 1 ? 'bg-warning' : 'bg-danger')}`;
+      },
+    }));
+
+    // New online orders, on every page. Plain requests instead of Livewire: an expired session must
+    // never reload the till in the middle of a sale.
+    const remembered = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? []; } catch { return []; } };
+    Alpine.data('orderAlerts', (url) => ({
+      all: [],
+      now: Date.now(),
+      minutes: {},
+      rejecting: null,
+      reason: '',
+      busy: false,
+      loading: false,
+      stale: false, // something was answered while a refresh was on its way
+      csrf: '',
+      blocked: false,
+      // Order ids, so the next new order opens the popup and rings again.
+      muted: remembered('usfms-alerts:muted'),
+      hidden: remembered('usfms-alerts:hidden'),
+      left: 0,
+      top: 0,
+      dragged: false,
+      timers: [],
+      init() {
+        this.load();
+        this.timers = [setInterval(() => this.load(), 10000), setInterval(() => { this.now = Date.now(); }, 1000), setInterval(() => this.ring(), 4000)];
+        this.resize = new ResizeObserver(() => this.place());
+        this.resize.observe(this.$root);
+        this.onResize = () => this.place();
+        this.onChanged = () => this.load();
+        this.onStorage = (e) => { // another tab of this browser
+          if (e.key === 'usfms-alerts:muted') this.muted = remembered(e.key);
+        };
+        window.addEventListener('resize', this.onResize);
+        window.addEventListener('orders-changed', this.onChanged);
+        window.addEventListener('storage', this.onStorage);
+      },
+      destroy() {
+        this.timers.forEach(clearInterval);
+        this.resize.disconnect();
+        window.removeEventListener('resize', this.onResize);
+        window.removeEventListener('orders-changed', this.onChanged);
+        window.removeEventListener('storage', this.onStorage);
+      },
+
+      // An order that ran out of time goes away even without a connection.
+      get orders() { return this.all.filter((order) => !order.deadline || order.deadline > this.now); },
+      get title() { return `${this.orders.length} new ${this.orders.length === 1 ? 'order' : 'orders'}`; },
+      get quiet() { return this.orders.every((order) => this.muted.includes(order.id)); },
+      get shrunk() { return this.orders.every((order) => this.hidden.includes(order.id)); },
+      minutesLeft(order) { return Math.max(1, Math.ceil((order.deadline - this.now) / 60000)); },
+
+      async request(path = '', body = null) {
+        const response = await fetch(url + path, {
+          method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000), body: body ? JSON.stringify(body) : undefined,
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': this.csrf },
+        });
+        const json = await response.json().catch(() => null);
+        if (!response.ok || !json) throw { status: response.status, message: Object.values(json?.errors || {})[0]?.[0] || (response.status < 500 && response.status !== 419 && json?.message) || 'That did not work. Try again.' };
+        return json;
+      },
+      async load() {
+        if (this.loading) { this.stale = true; return; }
+        this.loading = true;
+        this.stale = false;
+        try {
+          const { csrf, orders } = await this.request();
+          const known = this.all.map((order) => order.id);
+          this.csrf = csrf;
+          if (this.stale) return;
+          this.now = Date.now();
+          orders.forEach((order) => {
+            order.deadline = order.seconds_left === null ? null : this.now + order.seconds_left * 1000;
+            this.minutes[order.id] ??= order.minutes;
+          });
+          this.all = orders;
+          if (this.hidden.length && !this.shrunk) this.open(); // a new order opens it for all of them
+          if (orders.some((order) => !known.includes(order.id))) this.ring();
+        } catch (error) {
+          if ([401, 403].includes(error.status)) this.all = []; // logged out
+        } finally {
+          this.loading = false;
+          if (this.stale) this.load();
+        }
+      },
+      async send(order, action, body = {}) {
+        if (this.busy) return;
+        this.busy = true;
+        this.stale = this.loading;
+        try {
+          const { message, type } = await this.request(`/${order.id}/${action}`, body);
+          if (message) window.usfms.toast(message, type);
+          this.all = this.all.filter((other) => other.id !== order.id);
+          this.rejecting = null;
+        } catch (error) {
+          window.usfms.toast(error.message || 'There is no connection right now.', 'error');
+        } finally {
+          this.busy = false;
+        }
+        this.load();
+      },
+
+      async ring() { if (!this.quiet) this.blocked = !(await window.usfms.chime([988, 1319, 988, 1319])); },
+      remember(key, ids) { this[key] = ids; localStorage.setItem(`usfms-alerts:${key}`, JSON.stringify(ids)); },
+      toggleMute() {
+        this.remember('muted', this.quiet ? [] : this.orders.map((order) => order.id));
+        this.ring();
+      },
+      shrink() { this.remember('hidden', this.orders.map((order) => order.id)); },
+      open() { this.remember('hidden', []); },
+
+      // Position: where it was dragged to, but always completely on the screen.
+      place(at = null) {
+        if (at) localStorage.setItem('usfms-alerts:place', JSON.stringify(at));
+        const page = document.querySelector('.app-container')?.getBoundingClientRect().left ?? 0;
+        const [x, y] = at ?? (remembered('usfms-alerts:place').length ? remembered('usfms-alerts:place') : [page + 16, Infinity]);
+        this.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - this.$root.offsetWidth - 8));
+        this.top = Math.max(8, Math.min(y, window.innerHeight - this.$root.offsetHeight - 8));
+      },
+      grab(e) {
+        if (e.button || e.target.closest('[data-still]')) return;
+        const handle = e.currentTarget;
+        const from = { x: e.clientX - this.left, y: e.clientY - this.top, startX: e.clientX, startY: e.clientY };
+        this.dragged = false;
+        handle.setPointerCapture(e.pointerId);
+        const move = (m) => {
+          if (!this.dragged && Math.hypot(m.clientX - from.startX, m.clientY - from.startY) < 6) return; // a tap
+          this.dragged = true;
+          this.place([m.clientX - from.x, m.clientY - from.y]);
+        };
+        const drop = () => ['pointermove', 'pointerup', 'pointercancel'].forEach((type) => handle.removeEventListener(type, type === 'pointermove' ? move : drop));
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', drop);
+        handle.addEventListener('pointercancel', drop);
+      },
+      nudge(e) {
+        const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+        if (!step || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        this.place([this.left + step[0], this.top + step[1]]);
       },
     }));
 

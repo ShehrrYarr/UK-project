@@ -34,6 +34,7 @@ class Navigation
             'home' => route('god.dashboard'),
             'logout' => route('god.logout'),
             'impersonating' => false,
+            'alerts' => null,
             'shop' => null,
             'shops' => new Collection,
             'items' => ['Platform' => [
@@ -60,6 +61,8 @@ class Navigation
             'impersonating' => session('impersonating') === $tenant->id && Auth::guard('god')->check(),
             'shop' => $shop,
             'shops' => $user->accessibleShops(),
+            // The new order popup is for the people who work in the shop.
+            'alerts' => in_array($user->role, [UserRole::ShopAdmin, UserRole::Cashier], true) && $tenant->hasOnlineOrdering() ? parse_url(route('tenant.order-alerts'), PHP_URL_PATH) : null,
             'items' => $shop ? $this->shopItems($shop, $user, $isOwner) : $this->headOfficeItems($user, $isOwner),
         ];
     }

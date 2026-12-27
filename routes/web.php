@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoController;
+use App\Http\Controllers\OrderAlertsController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StoreAccountController;
@@ -91,6 +92,13 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Route::get('home', [SessionController::class, 'tenantHome'])->name('home');
         Volt::route('choose-shop', 'tenant.choose-shop')->name('choose-shop');
         Route::post('logout', [SessionController::class, 'tenantLogout'])->name('logout');
+    });
+
+    Route::middleware('tenant.access:shop_admin,cashier')->prefix('order-alerts')->controller(OrderAlertsController::class)->name('tenant.order-alerts')->whereNumber('id')->group(function () {
+        Route::get('/', 'index');
+        Route::post('{id}/accept', 'accept')->name('.accept');
+        Route::post('{id}/reject', 'reject')->name('.reject');
+        Route::post('{id}/seen', 'seen')->name('.seen');
     });
 
     Route::middleware('tenant.access:super_admin')->name('tenant.')->group(function () {

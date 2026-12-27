@@ -56,6 +56,8 @@ new #[Title('Online orders')] class extends Component
             'earlier' => OnlineOrder::with(['order', 'driver'])->where('placed_at', '>=', now(tenant_timezone())->startOfDay()->utc())
                 ->where('state', '!=', OnlineOrderState::Placed)->whereNotIn('id', OnlineOrder::inProgress()->select('id'))->latest('placed_at')->limit(30)->get(),
             'latest' => (int) $waiting->max('id'),
+            // Shop staff have the popup, which rings by itself.
+            'rings' => Auth::guard('web')->user()->role === UserRole::SuperAdmin,
         ];
     }
 
@@ -70,9 +72,8 @@ new #[Title('Online orders')] class extends Component
             return;
         }
         unset($this->minutes[$id]);
-        $online->payment_error
-            ? $this->toast("Accepted as {$online->order->order_no}, but the card payment has not gone through yet. It is tried again every minute.", 'warning')
-            : $this->toast("Accepted as {$online->order->order_no}. The kitchen has it.");
+        $this->toast(...$online->acceptedMessage());
+        $this->dispatch('orders-changed');
     }
 
     public function askReason(int $id): void
@@ -87,7 +88,8 @@ new #[Title('Online orders')] class extends Component
         $this->validate(['reason' => 'required|string|max:200'], [], ['reason' => 'reason']);
         try {
             $orders->reject(OnlineOrder::findOrFail($this->rejecting), $this->reason);
-            $this->toast('Order rejected. The customer is told, and any card payment is released.');
+            $this->toast(OnlineOrder::REJECTED_MESSAGE);
+            $this->dispatch('orders-changed');
         } catch (PosException $e) {
             $this->toast($e->getMessage(), 'error');
         }
@@ -150,9 +152,9 @@ new #[Title('Online orders')] class extends Component
     }
 }; ?>
 
-<div wire:poll.5s.keep-alive="check" x-data="kitchen({{ now()->getTimestampMs() }}, {{ $shop->accept_minutes }})" data-latest="{{ $latest }}">
+<div wire:poll.5s.keep-alive="check" x-data="kitchen({{ $shop->accept_minutes }}, {{ $rings ? 'true' : 'false' }})" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
     <x-ui.header title="Online orders" parent="Service">
-        <span wire:ignore><button type="button" class="btn" x-bind:class="sound ? 'btn-primary' : 'btn-light'" x-on:click="toggleSound()"><i class="me-1" x-bind:class="sound ? 'ri-volume-up-line' : 'ri-volume-mute-line'"></i><span x-text="sound ? 'Sound on' : 'Sound off'"></span></button></span>
+        @if ($rings) <span wire:ignore><button type="button" class="btn" x-bind:class="sound ? 'btn-primary' : 'btn-light'" x-on:click="toggleSound()"><i class="me-1" x-bind:class="sound ? 'ri-volume-up-line' : 'ri-volume-mute-line'"></i><span x-text="sound ? 'Sound on' : 'Sound off'"></span></button></span> @endif
     </x-ui.header>
     <div class="alert alert-danger" wire:offline>No connection. New online orders will not appear until it returns.</div>
     @if (! $shop->online_enabled) <div class="alert alert-warning">This shop does not take online orders at the moment.</div>
@@ -205,7 +207,7 @@ new #[Title('Online orders')] class extends Component
     <x-ui.modal id="reject" title="Reject this order" submit="reject" button="Reject order">
         <p>The customer sees your reason, so keep it friendly.</p>
         <div class="d-flex flex-wrap gap-2 mb-3">
-            @foreach (['Sorry, we are too busy right now', 'Sorry, we have run out of something in your order', 'Sorry, we are closing early today'] as $text)
+            @foreach (OnlineOrder::REJECT_REASONS as $text)
                 <button type="button" class="btn btn-sm btn-light" x-on:click="$wire.reason = '{{ $text }}'">{{ $text }}</button>
             @endforeach
         </div>

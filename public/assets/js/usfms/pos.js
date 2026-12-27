@@ -131,7 +131,7 @@
         try {
           const { count, latest } = await this.api('GET', '/online', null, { retry: false });
           this.online_waiting = count;
-          if (latest > (this.online_latest ?? 0) && count) toast('A new online order is waiting.', 'info');
+          if (latest > (this.online_latest ?? 0) && count && !document.getElementById('order-alerts')) toast('A new online order is waiting.', 'info');
           this.online_latest = Math.max(latest, this.online_latest ?? 0);
         } catch { /* checked again shortly */ }
       },

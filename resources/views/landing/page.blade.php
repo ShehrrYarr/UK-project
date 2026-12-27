@@ -189,7 +189,7 @@
                     </div></li>
                     <li><div>
                         <h3>Accept it in the shop</h3>
-                        <p>Open <b>Online orders</b> in the menu. Your order is waiting with the time it needs. Change the minutes if you like, then press Accept.</p>
+                        <p>The order pops up and rings within a few seconds, whatever page is open. Drag it out of the way if you like, change the minutes, then press Accept.</p>
                         <x-landing.open role="manager" label="Open as Shop Admin" />
                     </div></li>
                     <li><div>

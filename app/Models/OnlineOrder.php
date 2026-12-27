@@ -13,13 +13,18 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OnlineOrder extends ShopModel
 {
+    /** Ready-made answers for staff; they can also type their own. */
+    public const REJECT_REASONS = ['Sorry, we are too busy right now', 'Sorry, we have run out of something in your order', 'Sorry, we are closing early today'];
+
+    public const REJECTED_MESSAGE = 'Order rejected. The customer is told, and any card payment is released.';
+
     protected function casts(): array
     {
         return [
             'state' => OnlineOrderState::class, 'cart' => 'array', 'priced' => 'array',
             'subtotal' => 'decimal:2', 'discount_amount' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total_amount' => 'decimal:2', 'tip_amount' => 'decimal:2',
             'tip_refunded' => 'boolean', 'latitude' => 'float', 'longitude' => 'float', 'minutes' => 'integer',
-            'placed_at' => 'datetime', 'accept_by' => 'datetime', 'accepted_at' => 'datetime', 'due_at' => 'datetime', 'closed_at' => 'datetime',
+            'placed_at' => 'datetime', 'accept_by' => 'datetime', 'accepted_at' => 'datetime', 'seen_at' => 'datetime', 'due_at' => 'datetime', 'closed_at' => 'datetime',
             'delivered_at' => 'datetime', 'courier_fee' => 'decimal:2', 'courier_tries' => 'integer', 'told' => 'array',
             'points_spent' => 'integer', 'points_returned' => 'boolean', 'points_rate' => 'integer',
         ];
@@ -60,6 +65,14 @@ class OnlineOrder extends ShopModel
         $query->where('state', OnlineOrderState::Accepted)->whereNull('delivered_at')
             ->whereHas('order', fn (Builder $q) => $q->where('status', '!=', OrderStatus::Cancelled)->where('payment_status', '!=', PaymentStatus::Refunded)
                 ->where(fn (Builder $q) => $q->where('order_source', OrderSource::Delivery)->orWhere('status', '!=', OrderStatus::Completed)));
+    }
+
+    /** @return array{string, string} what staff are told right after accepting, and the kind of message */
+    public function acceptedMessage(): array
+    {
+        return $this->payment_error
+            ? ["Accepted as {$this->order->order_no}, but the card payment has not gone through yet. It is tried again every minute.", 'warning']
+            : ["Accepted as {$this->order->order_no}. The kitchen has it.", 'success'];
     }
 
     public function isDelivery(): bool

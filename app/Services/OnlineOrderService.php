@@ -241,7 +241,7 @@ class OnlineOrderService
                     ], $online->priced);
                     $this->orders->deductStock($order, $user);
 
-                    $online->update(['state' => OnlineOrderState::Accepted, 'accepted_at' => $now, 'due_at' => $now->addMinutes($minutes ?? $online->minutes), 'order_id' => $order->id]);
+                    $online->update(['state' => OnlineOrderState::Accepted, 'accepted_at' => $now, 'seen_at' => $user ? $now : null, 'due_at' => $now->addMinutes($minutes ?? $online->minutes), 'order_id' => $order->id]);
 
                     return $online;
                 }, attempts: 3);

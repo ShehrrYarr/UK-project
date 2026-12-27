@@ -35,6 +35,13 @@
         </div>
     </footer>
 
+    @if ($nav['alerts'])
+        {{-- Kept while pages swap, so it stays where it was put and keeps ringing. --}}
+        @persist("order-alerts-{$nav['user']->id}")
+            <x-order-alerts :url="$nav['alerts']" />
+        @endpersist
+    @endif
+
     @if (session('toast'))
         <div x-data x-init="usfms.toast(@js(session('toast')))"></div>
     @endif

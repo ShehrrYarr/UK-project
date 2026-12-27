@@ -201,7 +201,7 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 | Distribution | An APK file installed directly. Play Store later |
 | Version 1 | Everything the web till does, plus parking an order and a customer-facing total |
 
-Phases: 1. API. 2. The app without screens (prices, storage, sending, printing). 3. Screens, from the owner's pictures. 4. Parking, customer total and a full test.
+Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done, tested on a PC against a local server). 3. Screens, from the owner's pictures, and the first build and check on Android. 4. Parking, customer total and a full test.
 
 ### The API
 

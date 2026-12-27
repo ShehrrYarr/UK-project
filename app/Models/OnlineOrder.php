@@ -75,6 +75,14 @@ class OnlineOrder extends ShopModel
             : ["Accepted as {$this->order->order_no}. The kitchen has it.", 'success'];
     }
 
+    /** Staff noticed an automatically accepted order, so it stops ringing. */
+    public function markSeen(): void
+    {
+        if ($this->state === OnlineOrderState::Accepted && $this->seen_at === null) {
+            $this->update(['seen_at' => now()]);
+        }
+    }
+
     public function isDelivery(): bool
     {
         return $this->service === 'delivery';

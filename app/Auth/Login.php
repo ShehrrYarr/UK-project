@@ -2,7 +2,9 @@
 
 namespace App\Auth;
 
+use App\Models\User;
 use App\Tenancy\TenantContext;
+use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -21,6 +23,27 @@ class Login
      */
     public function attempt(string $guard, string $email, string $password, bool $remember, array $also = ['is_active' => true]): void
     {
+        $credentials = ['email' => $email, 'password' => $password] + $also;
+        $this->limited($guard, $email, fn () => Auth::guard($guard)->attempt($credentials, $remember));
+        session()->regenerate();
+    }
+
+    /**
+     * Checks a staff password for an app, which has no session. The brand must be set.
+     *
+     * @throws ValidationException
+     */
+    public function check(string $email, string $password): User
+    {
+        $guard = Auth::guard('web');
+        $this->limited('web', $email, fn () => $guard->validate(['email' => $email, 'password' => $password, 'is_active' => true]));
+
+        return $guard->getLastAttempted();
+    }
+
+    /** @param  Closure(): bool  $try */
+    private function limited(string $guard, string $email, Closure $try): void
+    {
         $key = implode('|', ['login', $guard, $this->context->tenantId() ?? 0, Str::lower($email), request()->ip()]);
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
@@ -30,13 +53,12 @@ class Login
         }
 
         // Same message for a wrong password, unknown email or deactivated account.
-        if (! Auth::guard($guard)->attempt(['email' => $email, 'password' => $password] + $also, $remember)) {
+        if (! $try()) {
             RateLimiter::hit($key);
 
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
 
         RateLimiter::clear($key);
-        session()->regenerate();
     }
 }

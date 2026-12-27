@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\UserRole;
+use App\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
+
+/** A tablet or phone that runs one of our apps for a shop. Staff on it use their PIN. */
+class Device extends TenantModel
+{
+    /** The apps that can sign in, and who may set each one up. */
+    public const APPS = [
+        'pos' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
+    ];
+
+    /** Time to choose a shop after signing in. */
+    private const SETUP_MINUTES = 60;
+
+    protected $hidden = ['token_hash'];
+
+    protected function casts(): array
+    {
+        return ['last_seen_at' => 'datetime', 'revoked_at' => 'datetime'];
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function scopeSignedIn(Builder $query): void
+    {
+        $query->whereNull('revoked_at');
+    }
+
+    /**
+     * Signs a device in and ends its previous sign-in. Only the hash is stored, so the token cannot be read back.
+     *
+     * @return array{self, string} the device and its token
+     */
+    public static function signIn(User $user, string $app, string $uuid, string $name): array
+    {
+        self::revoke($uuid);
+        $token = Str::random(64);
+        $device = self::create(['user_id' => $user->id, 'app' => $app, 'uuid' => $uuid, 'name' => $name, 'token_hash' => hash('sha256', $token)]);
+
+        return [$device, $token];
+    }
+
+    public static function revoke(string $uuid): void
+    {
+        self::signedIn()->where('uuid', $uuid)->update(['revoked_at' => now()]);
+    }
+
+    /** The token alone decides the brand, so it is looked up before a brand is known. */
+    public static function findByToken(string $token): ?self
+    {
+        return app(TenantContext::class)->withoutTenant(fn () => self::signedIn()->with(['tenant', 'shop', 'user'])
+            ->where('token_hash', hash('sha256', $token))
+            ->where(fn (Builder $query) => $query->whereNotNull('shop_id')->orWhere('created_at', '>', now()->subMinutes(self::SETUP_MINUTES)))
+            ->first());
+    }
+
+    /** The person who signed it in must still be allowed to. */
+    public function isTrusted(): bool
+    {
+        return $this->user !== null && $this->user->is_active && in_array($this->user->role, self::APPS[$this->app] ?? [], true);
+    }
+
+    public function seen(?string $version): void
+    {
+        $version = $version === null ? $this->app_version : mb_substr($version, 0, 20);
+        if ($version !== $this->app_version || $this->last_seen_at === null || $this->last_seen_at->lt(now()->subMinute())) {
+            $this->update(['last_seen_at' => now(), 'app_version' => $version]);
+        }
+    }
+}

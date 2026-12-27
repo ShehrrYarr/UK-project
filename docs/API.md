@@ -1,0 +1,76 @@
+# API for the apps
+
+Version 1, for **Fryline POS**. The kitchen, kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
+
+- Send and accept JSON. Send `Accept: application/json`.
+- After signing in, send `Authorization: Bearer <token>` and `X-App-Version: 1.0.0` with every request.
+- **Money is whole pence** in requests, and in menus and receipts. Shift reports use pounds as text (`"106.00"`).
+- The token decides the brand, the shop and `device_id`. If the app sends its own `device_id` with a sale, it is ignored.
+- The live server must use HTTPS. A token is as good as a key to the till.
+
+## Signing in
+
+1. `POST /login` with `app` (`pos`), `brand` (the last part of the login address, such as `burger-craft-uk`), `email`, `password`, `device_id` (a UUID the app makes once and keeps) and `device_name`. Only a Shop Admin or Super Admin can do this. Answer: `token`, `brand`, `user`. The token is shown once; the server keeps only its hash.
+2. `GET /pos/shops` lists the shops this person may use, each with its `tills`. `taken` means another device has the till.
+3. `POST /pos/link` with `shop_id` and `till_id`. The device now belongs to that shop, and staff use their PIN.
+
+A sign-in without a shop expires after an hour. After step 3 the token has no end date. It stops working when:
+
+- the till is unlinked under Tills and settings, or in the demo another device takes the till over
+- the same device signs in again, or `POST /logout` is called (this also frees the till)
+- the person who signed it in is deactivated, loses the shop, or is no longer a Shop Admin or Super Admin
+- the shop is deactivated or the brand suspended
+
+## Till
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /pos/bundle` | `?menu_hash=` of the menu the app has | Everything needed to sell offline: `menu`, `menu_hash`, `receipt`, `staff`, `till` with its open `shift` and `last_number`, `today`, `timezone`, `shop`, `brand`, `online_orders`, `reject_reasons`. `menu` is `null` when unchanged; `till` is `null` when it was deactivated |
+| `POST /pos/pin` | `user_id`, `pin` | The person. Five wrong tries lock that person for five minutes |
+| `POST /pos/shifts` | `till_id`, `cashier_id`, `opening_cash` | `id`, `opened` |
+| `GET /pos/shifts/{id}` | | X report, or Z report once closed |
+| `POST /pos/shifts/{id}/cash` | `cashier_id`, `type` (`in`, `out`), `amount`, `reason` | The report |
+| `POST /pos/shifts/{id}/close` | `cashier_id`, `actual_cash`, `notes` | The Z report |
+| `GET /pos/orders` | `?q=` part of an order number | Up to 50 receipts: today's and every unpaid one, or the search result from any day |
+| `POST /pos/orders` | See below | The receipt. `201` when stored now, `200` when this `uuid` was already stored |
+| `POST /pos/orders/{id}/pay` | `shift_id`, `cashier_id`, `payments` | The receipt |
+| `POST /pos/orders/{id}/refund` | `shift_id`, `cashier_id`, `manager_id`, `pin`, `items` (`id`, `quantity`), `method`, `reason`, `prepared` | The receipt |
+| `POST /pos/orders/{id}/cancel` | `cashier_id`, `manager_id`, `pin`, `reason`, `prepared` | The receipt |
+| `GET /pos/online-orders` | | Orders that need an answer, and automatic ones nobody has seen. Ask every 10 seconds |
+| `POST /pos/online-orders/{id}/accept` | `cashier_id`, `minutes` (5 to 240) | `message`, `type` |
+| `POST /pos/online-orders/{id}/reject` | `cashier_id`, `reason` | `message`, `type` |
+| `POST /pos/online-orders/{id}/seen` | | Stops an automatically accepted order ringing on every screen |
+
+### A sale
+
+```json
+{
+  "uuid": "0b8f...", "shift_id": 12, "cashier_id": 7, "order_no": "T1-0042", "order_type": "takeaway",
+  "menu_hash": "64 characters", "offline": false, "placed_at": "2026-12-28T12:30:00Z", "total": 1100, "notes": null,
+  "discount_id": null, "fee_ids": [],
+  "items": [{ "item_id": 3, "quantity": 2, "modifiers": [11], "notes": null,
+              "choices": [{ "slot_id": 1, "item_id": 5, "modifiers": [] }] }],
+  "payments": [{ "method": "cash", "amount": 1100, "tendered": 2000 }]
+}
+```
+
+- Save a paid sale on the device before sending it, and delete it only after a `200` or `201`. **Sending the same `uuid` again is always safe.**
+- When there was no answer, send it again with `offline: true` and the original `placed_at`. It is then never refused because of a new menu, missing stock or a closed shift; differences are marked for the Shop Admin to review.
+- `payments: []` is a pay-later order: Eat-In only, online only, and only if the shop allows it.
+- `OrderPricer` calculates the price again. The app must use the same rules as `public/assets/js/usfms/pricing.js`.
+
+## Errors
+
+Refusals have a `message` to show to staff and usually a `reason` to act on. Wrong input is `422` with `errors` per field.
+
+| Status | `reason` | What the app does |
+|---|---|---|
+| 401 | `signed_out` | Keep unsent sales, ask a manager to sign in again |
+| 403 | `no_access`, `suspended`, `wrong_app` | The same |
+| 409 | `not_set_up`, `already_linked` | Finish or restart the set-up |
+| 409 | `till_taken` | Load the bundle again |
+| 409 | `menu_changed` | Load the bundle and show the new total |
+| 409 | `shift_closed`, `shift_open` | Load the bundle again |
+| 422 | `out_of_stock`, `payment_mismatch`, `payment_required`, `unavailable`, `pin_wrong`, `rejected` | Show the message |
+| 429 | `pin_locked`, or none | Wait. A device may send 300 requests a minute |
+| 5xx, or no answer | | Treat as offline |

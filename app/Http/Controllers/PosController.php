@@ -24,15 +24,14 @@ use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /** The till's JSON API. Tenant, shop and role checks happen in the route middleware. */
 class PosController extends Controller
 {
-    private Shop $shop;
+    protected Shop $shop;
 
-    public function __construct(private TenantContext $context, private ShiftService $shifts) {}
+    public function __construct(protected TenantContext $context, protected ShiftService $shifts) {}
 
     /**
      * Laravel calls this once the middleware has set the shop. Arguments are matched by
@@ -56,6 +55,16 @@ class PosController extends Controller
     public function bundle(MenuCatalog $menus): JsonResponse
     {
         $user = Auth::guard('web')->user();
+
+        return response()->json($this->sellingData($menus) + [
+            'csrf' => csrf_token(),
+            'user' => ['id' => $user->id, 'name' => $user->name, 'role' => $user->role->value],
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /** @return array<string, mixed> the menu, staff and tills, the same for the browser and the app */
+    protected function sellingData(MenuCatalog $menus): array
+    {
         $staff = User::where('is_active', true)->whereNotNull('pin_code')
             ->where(fn ($query) => $query->where('role', UserRole::SuperAdmin)
                 ->orWhere(fn ($query) => $query->whereIn('role', [UserRole::ShopAdmin, UserRole::Cashier])->whereHas('shops', fn ($q) => $q->whereKey($this->shop->id))))
@@ -64,13 +73,11 @@ class PosController extends Controller
         $today = now(tenant_timezone())->toDateString();
         $open = Shift::where('status', 'open')->get()->keyBy('till_id');
 
-        return response()->json([
+        return [
             'menu_hash' => $catalog['hash'],
             'menu' => $catalog['data'],
             'receipt' => Receipt::heading($this->context->tenant(), $this->shop),
             'timezone' => tenant_timezone(),
-            'csrf' => csrf_token(),
-            'user' => ['id' => $user->id, 'name' => $user->name, 'role' => $user->role->value],
             'staff' => $staff->map(fn (User $person) => [
                 'id' => $person->id, 'name' => $person->name, 'role' => $person->role->value,
                 'manager' => in_array($person->role, StaffPin::MANAGER_ROLES, true),
@@ -82,22 +89,15 @@ class PosController extends Controller
                 'last_number' => $this->lastNumber($till, $today),
             ])->all(),
             'today' => $today,
-        ])->header('Cache-Control', 'no-store');
+        ];
     }
 
     public function linkTill(Request $request): JsonResponse
     {
         $data = $request->validate(['till_id' => 'required|integer', 'device_id' => 'required|uuid']);
 
-        DB::transaction(function () use ($data) {
-            $till = Till::where('is_active', true)->lockForUpdate()->findOrFail($data['till_id']);
-            // In the demo the next visitor simply takes over.
-            if ($till->device_id !== null && $till->device_id !== $data['device_id'] && ! $this->context->tenant()->is_demo) {
-                throw new PosException('This till is linked to another device. A Shop Admin can unlink it in Tills and settings.', 'till_taken', 409);
-            }
-            Till::where('device_id', $data['device_id'])->whereKeyNot($till->id)->update(['device_id' => null]);
-            $till->update(['device_id' => $data['device_id']]);
-        });
+        // In the demo the next visitor simply takes over.
+        Till::link($data['till_id'], $data['device_id'], takeOver: $this->context->tenant()->is_demo);
 
         return response()->json(['ok' => true]);
     }
@@ -252,7 +252,7 @@ class PosController extends Controller
         return $till;
     }
 
-    private function cashier(int $id, bool $evenInactive = false): User
+    protected function cashier(int $id, bool $evenInactive = false): User
     {
         $user = User::whereIn('role', StaffPin::POS_ROLES)->when($evenInactive, fn ($query) => $query->withTrashed())->find($id);
         if (! $user || (! $evenInactive && (! $user->is_active || ! $user->canAccessShop($this->shop)))) {

@@ -18,10 +18,13 @@ use App\Observers\RewardCustomer;
 use App\Observers\TellCustomer;
 use App\Tenancy\TenantContext;
 use Composer\CaBundle\CaBundle;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
@@ -41,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
 
         // PHP on Windows often has no list of trusted certificates, which breaks every HTTPS call.
         Http::globalOptions(['verify' => CaBundle::getSystemCaRootBundlePath()]);
+
+        // Several tills can share one shop's internet address, so each device has its own allowance.
+        RateLimiter::for('api', fn (Request $request) => [
+            Limit::perMinute(1200)->by('ip:'.$request->ip()),
+            Limit::perMinute(300)->by('device:'.sha1($request->bearerToken() ?? $request->ip())),
+        ]);
 
         Order::observe([RewardCustomer::class, TellCustomer::class]);
         OnlineOrder::observe(TellCustomer::class);

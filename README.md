@@ -61,3 +61,4 @@ php artisan test
 
 - [Going live](docs/DEPLOYMENT.md): server, domains, email, map and payment keys
 - [Decisions](docs/DECISIONS.md): what was agreed and how it works
+- [API](docs/API.md): the interface for Fryline POS and the later apps

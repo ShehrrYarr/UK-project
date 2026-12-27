@@ -46,7 +46,7 @@ Agreed with the owner on 27 December 2026. Where this differs from the original 
   them. An online sale is refused if the menu changed. An offline sale is kept, priced from the stored
   `menu_snapshots` version the till had, and gets a `review_reason` if the amount charged differs.
 - **Offline orders** under 10 minutes old go to the kitchen screen marked "Paper ticket"; older ones are completed.
-- **A till is linked to one device.** A Shop Admin can unlink it in Tills and settings.
+- **A till is linked to one device**, a browser or the app. A Shop Admin can unlink it in Tills and settings.
 - **PINs:** cashiers' PINs are stored on the till as a salted hash, so they work offline. A short PIN can be guessed
   by someone who copies that data, so it only selects a cashier. Managers' PINs are checked only on the server,
   with five tries per five minutes.
@@ -179,3 +179,34 @@ Agreed with the owner on 27 December 2026.
 - The demo brand is marked `is_demo` in `tenants`. On any server it uses pretend card payments and couriers, sends no messages and refuses real keys. Real brands never get any of this.
 - Visitors can change everything in the demo except the email, password, PIN, role and status of the shared logins (`App\Support\DemoLogins`). A till used by one visitor can be taken over by the next.
 - One browser holds one staff login at a time. The page tells visitors to use a phone or a private window to watch two staff screens at once.
+
+## Fryline POS, the till app (Phase 19)
+
+Agreed with the owner on 28 December 2026. Four apps are planned (customers, kitchen, kiosk and till); the till comes first.
+
+| Area | Decision |
+|---|---|
+| Devices | Android tablets and Android phones, each with its own layout. No iPad for now |
+| Built with | Expo with our own installable build, not the Expo Go app |
+| Code | Its own folder and Git repository, `USFMS\POS`, next to this project |
+| Printer | Not chosen. The app prints to 80mm ESC/POS printers on the shop's network, which covers most models. Printing is kept separate so other kinds can be added |
+| Cash drawer | Opened by key. The app never opens it |
+| Cards | Separate card machine; the app only records "card" |
+| Offline | The same as the web till: paid sales, receipts, kitchen tickets and cashier PINs. Everything else needs a connection |
+| Online orders | Popup and sound while the app is open, with accept and reject. No push messages |
+| Sign-in | A Shop Admin or Super Admin signs in once and picks the shop and till. After that everyone uses a PIN |
+| Web till | Both work for now. The web till will be switched off later, as separate work |
+| Name | Fryline POS |
+| Look | From layout pictures the owner will share |
+| Distribution | An APK file installed directly. Play Store later |
+| Version 1 | Everything the web till does, plus parking an order and a customer-facing total |
+
+Phases: 1. API. 2. The app without screens (prices, storage, sending, printing). 3. Screens, from the owner's pictures. 4. Parking, customer total and a full test.
+
+### The API
+
+- [API.md](API.md) describes every request. It starts with `/api/v1`, so a later version can exist beside it while old apps are still installed.
+- **The app uses the web till's own code.** `Api\PosController` extends `PosController`, so a rule can never differ between the two.
+- **A token belongs to a device, not to a person** (`devices` table). It decides the brand and the shop, so a request cannot name another one. Only the hash of the token is stored.
+- **A device stops working when the manager who signed it in is deactivated or loses the shop**, as strict as a website login. Sales already taken stay on the device and are sent after another manager signs in.
+- **Later apps** add their name to `Device::APPS` and their routes to `routes/api.php`. A token only opens the routes of its own app. Laravel Sanctum was not used, because its tokens know nothing about brands and shops.

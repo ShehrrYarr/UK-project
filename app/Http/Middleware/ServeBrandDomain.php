@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 class ServeBrandDomain
 {
     /** Shared by all brands, so never prefixed. */
-    private const SHARED = '#^/(livewire|storage|up)(/|$)#';
+    private const SHARED = '#^/(api|livewire|storage|up)(/|$)#';
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -1,7 +1,7 @@
 <?php
 
 use App\Livewire\Concerns\InteractsWithUi;
-use App\Models\{Shift, Till};
+use App\Models\{Device, Shift, Till};
 use App\Tenancy\TenantContext;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
@@ -27,7 +27,7 @@ new #[Title('Tills and settings')] class extends Component
 
     public function with(): array
     {
-        return ['tills' => Till::orderBy('code')->get(), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
+        return ['tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
     }
 
     public function saveSettings(TenantContext $context): void
@@ -106,11 +106,17 @@ new #[Title('Tills and settings')] class extends Component
                         <td class="fw-medium">{{ $row->name }}</td>
                         <td>{{ $row->code }}</td>
                         <td>{{ in_array($row->id, $openTills, true) ? 'Open' : 'Closed' }}</td>
-                        <td>{{ $row->device_id ? 'Linked' : 'Not linked' }}</td>
+                        <td>
+                            @if ($device = $devices->get($row->device_id))
+                                {{ $device->name }}<div class="text-muted fs-12">Fryline POS{{ $device->app_version ? " {$device->app_version}" : '' }}, last seen {{ local_time($device->last_seen_at) }}</div>
+                            @else
+                                {{ $row->device_id ? 'Linked' : 'Not linked' }}
+                            @endif
+                        </td>
                         <td><x-ui.status :active="$row->is_active" /></td>
                         <td class="text-end">
                             @if ($row->device_id)
-                                <x-ui.action icon="ri-link-unlink" color="warning" label="Unlink device" x-on:click="$confirm('Only unlink a till whose device is lost or replaced. Orders not yet synced on that device would need it to reconnect.', () => $wire.unlink({{ $row->id }}), { button: 'Unlink' })" />
+                                <x-ui.action icon="ri-link-unlink" color="warning" label="Unlink device" x-on:click="$confirm('Only unlink a till whose device is lost or replaced. Sales not yet sent stay on that device until it is linked again.', () => $wire.unlink({{ $row->id }}), { button: 'Unlink' })" />
                             @endif
                             <x-ui.action icon="ri-pencil-line" label="Edit" wire:click="edit({{ $row->id }})" />
                         </td>

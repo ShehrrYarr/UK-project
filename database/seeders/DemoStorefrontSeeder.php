@@ -49,7 +49,7 @@ class DemoStorefrontSeeder extends Seeder
             $storefront->update(['is_live' => true, 'content' => [
                 'about_title' => 'Smashed to order since 2019',
                 'about_text' => "We press fresh British beef onto a very hot grill and serve it straight away. The buns come from a local bakery and the fries are cooked to order.\n\nBeef, chicken, fish and veggie burgers, wraps, salads and proper milkshakes, in Camden and Manchester.",
-                'offers' => [['title' => '10% off your first order', 'text' => 'On orders over £10, collection or delivery.', 'code' => 'WELCOME10']],
+                'offers' => [['title' => '10% off your first order', 'text' => 'On orders over £10, pickup or delivery.', 'code' => 'WELCOME10']],
                 'instagram' => 'https://www.instagram.com/', 'facebook' => 'https://www.facebook.com/',
             ]]);
             $storefront->publish();

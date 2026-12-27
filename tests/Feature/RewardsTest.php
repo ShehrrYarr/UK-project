@@ -119,7 +119,7 @@ class RewardsTest extends TestCase
         $this->loyalty();
         $this->promo(['max_uses' => 1, 'for_whom' => 'once']);
         $customer = $this->member(100);
-        $this->choose('delivery');
+        $this->choose();
         $first = $this->order($this->delivery(['promo' => 'SAVE10', 'points' => 100, 'total' => 1350 - 110 - 500]));
         $this->assertSame(0, $this->balance($customer));
         $second = $this->order($this->delivery(['promo' => 'SAVE10', 'points' => 100, 'total' => 1350 - 110 - 500, 'notes' => 'No salt']));

@@ -35,7 +35,7 @@
             @endif
 
             <section class="panel">
-                <h2>{{ $online->isDelivery() ? 'Delivering to' : 'Collect from' }}</h2>
+                <h2>{{ $online->isDelivery() ? 'Delivering to' : 'Pick up from' }}</h2>
                 @if ($online->isDelivery())
                     <p>{{ $online->customer_name }}<br>{{ $online->address() }}</p>
                     @if ($online->delivery_notes) <p class="hint">{{ $online->delivery_notes }}</p> @endif

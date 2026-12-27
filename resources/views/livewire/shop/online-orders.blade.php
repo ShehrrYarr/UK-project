@@ -164,7 +164,7 @@ new #[Title('Online orders')] class extends Component
             <div class="col-md-6 col-xxl-4" wire:key="w-{{ $online->id }}">
                 <div class="card h-100 mb-0 border border-danger">
                     <div class="card-header hstack justify-content-between p-3">
-                        <div><x-ui.badge :color="$online->isDelivery() ? 'primary' : 'info'">{{ $online->isDelivery() ? 'Delivery' : 'Collection' }}</x-ui.badge> <span class="fw-semibold ms-1">{{ $online->customer_name }}</span></div>
+                        <div><x-ui.badge :color="$online->isDelivery() ? 'primary' : 'info'">{{ $online->isDelivery() ? 'Delivery' : 'Pickup' }}</x-ui.badge> <span class="fw-semibold ms-1">{{ $online->customer_name }}</span></div>
                         <span class="text-danger fw-medium">{{ max(1, (int) ceil(now()->diffInSeconds($online->accept_by) / 60)) }} min left</span>
                     </div>
                     <div class="card-body p-3 d-flex flex-column">

@@ -79,7 +79,7 @@ Agreed with the owner on 27 December 2026.
 
 | Area | Decision |
 |---|---|
-| Orders | Collection and delivery, as soon as possible only. Each shop switches either on or off |
+| Orders | Pickup and delivery, as soon as possible only. Each shop switches either on or off. Customers pick a shop first and choose delivery or pickup at checkout, with nothing selected for them. An option that is off or closed is greyed out with the reason. A postcode the shop does not reach gets an error. The code and database call pickup `collection` |
 | Choosing a shop | Browser location, postcode or picking by hand, from a list and map, nearest first |
 | Delivery area | Each shop uses distance bands or postcodes, each with a fee and a minimum order |
 | Delivery | Own drivers (Driver role; staff can update orders too) and Uber Direct with the brand's own keys |

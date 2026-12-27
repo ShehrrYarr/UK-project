@@ -4,7 +4,7 @@
 </div>
 <div class="basket-body">
     <button type="button" class="basket-shop" x-show="shop" x-on:click="toggleBasket(false); findShop()">
-        <span><b x-text="service === 'delivery' ? `Delivery to ${postcode}` : 'Collection'"></b><span x-text="shop && `${shop.name}. ${isOpen() ? `${service === 'delivery' ? 'With you' : 'Ready'} in about ${shop[service].minutes} minutes` : shop[service].text}`"></span></span><u>Change</u>
+        <span><b x-text="shop?.name"></b><span x-text="shop && servicesText(shop)"></span></span><u>Change</u>
     </button>
     <p class="basket-empty" x-show="!cart.length">Nothing here yet. Pick something from the menu.</p>
     <ul class="basket-lines">
@@ -25,10 +25,9 @@
     <dl class="sums">
         <div><dt>Subtotal</dt><dd x-text="money(totals().subtotal)"></dd></div>
         <template x-for="fee in totals().fees" x-bind:key="fee.id"><div><dt x-text="fee.name"></dt><dd x-text="money(fee.gross)"></dd></div></template>
-        <template x-if="quote"><div><dt>Delivery</dt><dd x-text="quote.fee ? money(quote.fee) : 'Free'"></dd></div></template>
         <div class="total"><dt>Total</dt><dd x-text="money(totals().total)"></dd></div>
     </dl>
-    <p class="form-error" x-show="shortBy() > 0" x-text="`Add ${money(shortBy())} more to reach the minimum for delivery.`"></p>
-    <p class="form-error" x-show="shop && !isOpen()" x-text="shop && `${shop.name}: ${shop[service].text.toLowerCase()}. You can order once it is open.`"></p>
-    <a class="btn wide" x-bind:href="urls.checkout" x-show="isOpen() && shortBy() === 0" wire:navigate>Go to checkout</a>
+    <p class="hint" x-show="isOpen()" x-text="shop?.delivery.on ? 'Choose delivery or pickup at checkout. A delivery fee may apply.' : 'This shop offers pickup only.'"></p>
+    <p class="form-error" x-show="shop && !isOpen()" x-text="shop && `${shop.name} is not taking orders right now. ${servicesText(shop)}.`"></p>
+    <a class="btn wide" x-bind:href="urls.checkout" x-show="isOpen()" wire:navigate>Go to checkout</a>
 </div>

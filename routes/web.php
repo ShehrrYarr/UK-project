@@ -55,6 +55,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     Route::controller(StoreCheckoutController::class)->group(function () {
         Route::get('checkout', 'page')->name('store.checkout');
         Route::post('checkout/promo', 'promo')->name('store.checkout.promo')->middleware('throttle:15,1');
+        Route::post('checkout/delivery', 'delivery')->name('store.checkout.delivery')->middleware('throttle:40,1');
         Route::post('checkout', 'place')->name('store.checkout.place')->middleware('throttle:30,1');
         Route::middleware('throttle:60,1')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
             Route::get('order/{token}', 'track')->name('store.order');

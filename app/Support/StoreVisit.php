@@ -7,7 +7,7 @@ use App\Models\OnlineOrder;
 use App\Models\Shop;
 use App\Tenancy\TenantContext;
 
-/** The shop a customer is ordering from, kept in their session. */
+/** The shop a customer is ordering from, kept in their session. Delivery or pickup is decided at checkout. */
 class StoreVisit
 {
     public function __construct(private TenantContext $context) {}
@@ -17,28 +17,18 @@ class StoreVisit
         $id = session($this->key().'.shop_id');
         $shop = $id ? Shop::with(['hours', 'deliveryAreas'])->find($id) : null;
 
-        return $shop?->offers($this->service()) ? $shop : null;
+        return $shop?->offersAny() ? $shop : null;
     }
 
-    public function service(): string
-    {
-        return session($this->key().'.service', 'collection');
-    }
-
+    /** Where they searched from, to fill in at checkout. */
     public function postcode(): ?string
     {
         return session($this->key().'.postcode');
     }
 
-    /** @return array{fee: int, min_order: int, postcode: string}|null set for deliveries only */
-    public function quote(): ?array
+    public function choose(Shop $shop, ?string $postcode): void
     {
-        return $this->service() === 'delivery' ? session($this->key().'.quote') : null;
-    }
-
-    public function choose(Shop $shop, string $service, ?string $postcode, ?array $quote): void
-    {
-        session([$this->key() => ['shop_id' => $shop->id, 'service' => $service, 'postcode' => $postcode, 'quote' => $quote]]);
+        session([$this->key() => ['shop_id' => $shop->id, 'postcode' => $postcode ?? $this->postcode()]]);
     }
 
     /** Lets the storefront link back to an order that is still on its way. */

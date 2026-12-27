@@ -7,7 +7,7 @@
         <button type="button" class="where" x-on:click="findShop()">
             <i class="ri-map-pin-2-line" aria-hidden="true"></i>
             <span>
-                @if ($s->shop) <b>{{ $s->visit->service() === 'delivery' ? 'Delivery to '.$s->visit->postcode() : 'Collection' }}</b> <span class="where-shop">{{ $s->shop->name }}</span>
+                @if ($s->shop) <b>Ordering from</b> <span class="where-shop">{{ $s->shop->name }}</span>
                 @else <b>Choose your shop</b> @endif
             </span>
         </button>

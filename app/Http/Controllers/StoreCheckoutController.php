@@ -22,6 +22,7 @@ use App\Services\LoyaltyService;
 use App\Services\OnlineOrderService;
 use App\Support\CurrentCustomer;
 use App\Support\Decimal;
+use App\Support\Postcode;
 use App\Support\StoreVisit;
 use App\Support\TrackedOrder;
 use App\Tenancy\TenantContext;
@@ -46,19 +47,17 @@ class StoreCheckoutController extends Controller
             return redirect()->route('store.menu');
         }
         $gateway = $this->gateways->current();
-        $delivery = $this->visit->service() === 'delivery';
-
         $customer = $this->current->get();
         $rules = $this->loyalty->rules();
 
         return $this->private(response()->view('store.checkout', ['s' => $page, 'customer' => $customer, 'checkout' => [
             'gateway' => $gateway?->name(), 'public_key' => $gateway?->publicKey(),
-            'in_person' => $delivery ? $page->shop->pay_on_delivery : $page->shop->pay_on_collection,
-            'url' => route('store.checkout.place'), 'shop_id' => $page->shop->id, 'service' => $this->visit->service(),
+            'in_person' => ['delivery' => $page->shop->pay_on_delivery, 'collection' => $page->shop->pay_on_collection],
+            'url' => route('store.checkout.place'), 'delivery_url' => route('store.checkout.delivery'), 'shop_id' => $page->shop->id, 'postcode' => $this->visit->postcode(),
             'promo_url' => PromoCode::where('is_active', true)->exists() ? route('store.checkout.promo') : null, 'keep' => OnlineOrderService::KEEP_PENCE,
             'points' => $rules ? ['balance' => $customer ? $this->loyalty->balance($customer) : 0, 'step' => $rules->points, 'pence' => $rules->pence, 'per_pound' => $rules->perPound] : null,
             'customer' => $customer ? ['id' => $customer->id, 'name' => $customer->name, 'phone' => $customer->phone, 'email' => $customer->email] : null,
-            'addresses' => $customer && $delivery ? $customer->addresses()->where('postcode', $this->visit->postcode())->latest('updated_at')->limit(5)->get(['id', 'address_line1', 'address_line2', 'town', 'delivery_notes']) : [],
+            'addresses' => $customer ? $customer->addresses()->latest('updated_at')->limit(5)->get(['id', 'address_line1', 'address_line2', 'town', 'postcode', 'delivery_notes']) : [],
         ]]));
     }
 
@@ -73,6 +72,20 @@ class StoreCheckoutController extends Controller
         }
 
         return response()->json(['code' => $promo->code, 'type' => $promo->type, 'value' => Decimal::toPence($promo->value), 'min_spend' => Decimal::toPence($promo->min_spend), 'text' => $promo->describe()]);
+    }
+
+    /** Whether the chosen shop delivers to a postcode, and for how much. place() checks it again. */
+    public function delivery(Request $request, DeliveryQuoter $quoter): JsonResponse
+    {
+        abort_unless($this->isOpen(), 404);
+        $data = $request->validate(['shop_id' => 'required|integer', 'postcode' => 'required|string|max:12'], ['postcode.required' => 'Enter your postcode.']);
+        $shop = $this->chosen($data['shop_id']);
+        if (! Postcode::normalise($data['postcode'])) {
+            throw ValidationException::withMessages(['postcode' => 'Enter a full UK postcode, such as NW1 8AB.']);
+        }
+        $quote = $this->quote($shop, $data['postcode'], $quoter);
+
+        return response()->json(['postcode' => $quote['postcode'], 'fee' => $quote['fee'], 'min_order' => $quote['min_order']]);
     }
 
     public function place(Request $request, DeliveryQuoter $quoter): JsonResponse
@@ -90,20 +103,15 @@ class StoreCheckoutController extends Controller
             'items.*.choices' => 'array|max:20', 'items.*.choices.*.slot_id' => 'required|integer', 'items.*.choices.*.item_id' => 'required|integer',
             'items.*.choices.*.modifiers' => 'array|max:50', 'items.*.choices.*.modifiers.*' => 'integer',
         ] + ($delivery ? [
-            'address_line1' => 'required|string|max:255', 'address_line2' => 'nullable|string|max:255', 'town' => 'required|string|max:100', 'delivery_notes' => 'nullable|string|max:255',
+            'address_line1' => 'required|string|max:255', 'address_line2' => 'nullable|string|max:255', 'town' => 'required|string|max:100', 'postcode' => 'required|string|max:12', 'delivery_notes' => 'nullable|string|max:255',
         ] : []), ['phone.regex' => 'Enter a phone number we can call, such as 07700 900123.'], ['address_line1' => 'address', 'name' => 'name']);
 
-        $shop = $this->visit->shop();
-        if (! $shop || $shop->id !== $data['shop_id'] || $this->visit->service() !== $data['service']) {
-            // Changed in another tab: the basket on this page belongs to another shop.
-            throw new PosException('You changed your shop in another tab. Reload this page to continue.', 'shop_changed', 409);
-        }
-
+        $shop = $this->chosen($data['shop_id']);
         $customer = $this->current->get();
         if (! $customer && ($data['points'] ?? 0) > 0) {
             throw new PosException('You have been logged out. Reload the page and log in to use your points.', 'menu_changed', 409);
         }
-        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $quoter) : null, $customer, $this->visit->lastToken());
+        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $data['postcode'], $quoter) : null, $customer, $this->visit->lastToken());
         $this->visit->remember($online);
         if ($customer && $delivery) {
             $customer->addresses()->updateOrCreate(['address_line1' => $online->address_line1, 'postcode' => $online->postcode],
@@ -212,20 +220,28 @@ class StoreCheckoutController extends Controller
         }
     }
 
-    /** @return array{fee: int, min_order: int, postcode: string, lat: ?float, lng: ?float} */
-    private function quote(Shop $shop, DeliveryQuoter $quoter): array
+    private function chosen(int $shopId): Shop
     {
-        $postcode = (string) $this->visit->postcode();
+        $shop = $this->visit->shop();
+        if ($shop?->id !== $shopId) {
+            // Changed in another tab: the basket on this page belongs to another shop.
+            throw new PosException('You changed your shop in another tab. Reload this page to continue.', 'shop_changed', 409);
+        }
+
+        return $shop;
+    }
+
+    /** @return array{fee: int, min_order: int, postcode: string, lat: ?float, lng: ?float} */
+    private function quote(Shop $shop, string $postcode, DeliveryQuoter $quoter): array
+    {
         try {
             $quote = $quoter->quote($shop, $postcode);
         } catch (PostcodeLookupFailed) {
-            throw new PosException('We cannot check delivery addresses right now. Try again shortly, or choose collection.', 'delivery', 503);
+            throw new PosException('We cannot check delivery addresses right now. Try again shortly, or choose pickup.', 'delivery', 503);
         }
         if ($quote === null) {
-            throw new PosException("{$shop->name} no longer delivers to {$postcode}.", 'delivery');
+            throw new PosException("{$shop->name} does not deliver to ".(Postcode::normalise($postcode) ?? $postcode).'.', 'delivery');
         }
-        // A fee that changed since they chose the shop shows up when they reload.
-        $this->visit->choose($shop, 'delivery', $quote['postcode'], ['fee' => $quote['fee'], 'min_order' => $quote['min_order']]);
 
         return $quote;
     }

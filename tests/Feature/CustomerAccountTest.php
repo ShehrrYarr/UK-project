@@ -143,7 +143,7 @@ class CustomerAccountTest extends TestCase
 
         $this->choose();
         $this->post("/grill-house/account/orders/{$online->token}/again")->assertRedirect('/grill-house/menu');
-        $this->get('/grill-house/menu')->assertSee('Delivery to NW1 8AB')->assertSee('refill', false);
+        $this->get('/grill-house/menu')->assertSee('NW1 8AB')->assertSee('refill', false);
         $this->assertNull(session('store-refill'), 'It only goes in the basket once.');
 
         // Someone else's order.

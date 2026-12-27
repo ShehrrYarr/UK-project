@@ -3,12 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Auth\Login;
-use App\Exceptions\PostcodeLookupFailed;
 use App\Http\Controllers\Concerns\ServesStorefront;
 use App\Mail\PasswordReset;
 use App\Models\Customer;
 use App\Models\Shop;
-use App\Services\DeliveryQuoter;
 use App\Services\LoyaltyService;
 use App\Support\CurrentCustomer;
 use App\Support\DemoLogins;
@@ -168,27 +166,14 @@ class StoreAccountController extends Controller
     }
 
     /** Puts an old order back in the basket, at the shop it came from. */
-    public function again(StoreVisit $visit, DeliveryQuoter $quoter, string $token): RedirectResponse
+    public function again(StoreVisit $visit, string $token): RedirectResponse
     {
         $online = $this->customer()->orders()->where('token', $token)->firstOrFail();
         $shop = Shop::with(['hours', 'deliveryAreas'])->find($online->shop_id);
-        if ($shop?->id !== $visit->shop()?->id || $visit->service() !== $online->service) {
-            $quote = null;
-            if ($online->isDelivery() && $shop?->offers('delivery')) {
-                try {
-                    $quote = $quoter->quote($shop, $online->postcode);
-                } catch (PostcodeLookupFailed) {
-                    // Collection still works below.
-                }
-            }
-            if ($quote) {
-                $visit->choose($shop, 'delivery', $quote['postcode'], ['fee' => $quote['fee'], 'min_order' => $quote['min_order']]);
-            } elseif ($shop?->offers('collection')) {
-                $visit->choose($shop, 'collection', $online->postcode, null);
-            } else {
-                return back()->with('problem', 'That shop is not taking online orders any more.');
-            }
+        if (! $shop?->offersAny()) {
+            return back()->with('problem', 'That shop is not taking online orders any more.');
         }
+        $visit->choose($shop, $online->postcode);
         session(['store-refill' => ['shop_id' => $online->shop_id, 'items' => $online->cart]]);
 
         return redirect()->route('store.menu');

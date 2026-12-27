@@ -184,7 +184,7 @@
                 <ol class="steps">
                     <li><div>
                         <h3>Order as a customer</h3>
-                        <p>Press the shop name at the top, choose Delivery and enter the postcode <b>NW1 8AB</b>. Press the Camden shop, add two burgers, open the basket and check out. Mia's address is already filled in. Pay now by card: it is a test payment, so no card is needed.</p>
+                        <p>Add two burgers, open the basket and go to checkout. Choose <b>Delivery</b>: Mia's address is already filled in. Pay now by card: it is a test payment, so no card is needed.</p>
                         <x-landing.open role="customer" label="Open as customer" />
                     </div></li>
                     <li><div>

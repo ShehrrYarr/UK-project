@@ -99,7 +99,7 @@ class OnlineOrderService
             return $existing;
         }
         if (! $shop->isTaking($data['service'])) {
-            throw new PosException("{$shop->name} is not taking {$data['service']} orders at the moment.", 'closed', 409);
+            throw new PosException("{$shop->name} is not taking ".Shop::serviceName($data['service']).' orders at the moment.', 'closed', 409);
         }
         $isCard = $data['payment'] === 'card';
         $gateway = $isCard ? $this->gateways->current() : null;

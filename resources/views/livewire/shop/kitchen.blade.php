@@ -91,7 +91,7 @@ new #[Title('Kitchen')] class extends Component
                                     <button type="button" class="btn btn-light" aria-label="Move back" wire:click="move({{ $order->id }}, '{{ $order->status->value }}', -1)" wire:loading.attr="disabled" wire:target="move"><i class="ri-arrow-go-back-line"></i></button>
                                 @endif
                                 @if ($action)
-                                    <button type="button" class="btn btn-lg btn-{{ $color }} flex-grow-1" wire:click="move({{ $order->id }}, '{{ $order->status->value }}', 1)" wire:loading.attr="disabled" wire:target="move">{{ $action === 'Served' && $order->online ? ($order->online->isDelivery() ? 'Sent out' : 'Collected') : $action }}</button>
+                                    <button type="button" class="btn btn-lg btn-{{ $color }} flex-grow-1" wire:click="move({{ $order->id }}, '{{ $order->status->value }}', 1)" wire:loading.attr="disabled" wire:target="move">{{ $action === 'Served' && $order->online ? ($order->online->isDelivery() ? 'Sent out' : 'Picked up') : $action }}</button>
                                 @endif
                             </div>
                         </div>

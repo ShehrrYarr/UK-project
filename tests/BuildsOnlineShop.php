@@ -63,9 +63,9 @@ trait BuildsOnlineShop
         Http::fake(['*/postcodes/NW1%208AB' => Http::response(['result' => ['latitude' => 51.5413, 'longitude' => -0.1434]])]);
     }
 
-    protected function choose(string $service = 'collection'): void
+    protected function choose(): void
     {
-        $this->postJson('/grill-house/choose-shop-online', ['shop_id' => $this->shop->id, 'service' => $service, 'postcode' => 'NW1 8AB'])->assertOk();
+        $this->postJson('/grill-house/choose-shop-online', ['shop_id' => $this->shop->id, 'postcode' => 'NW1 8AB'])->assertOk();
     }
 
     /** @return array<string, mixed> two burgers at £5.50 */
@@ -78,7 +78,7 @@ trait BuildsOnlineShop
     /** @return array<string, mixed> the same with £2.50 delivery */
     protected function delivery(array $changes = []): array
     {
-        return $this->basket($changes + ['service' => 'delivery', 'payment' => 'card', 'total' => 1350, 'address_line1' => '1 High Street', 'town' => 'London']);
+        return $this->basket($changes + ['service' => 'delivery', 'payment' => 'card', 'total' => 1350, 'address_line1' => '1 High Street', 'town' => 'London', 'postcode' => 'NW1 8AB']);
     }
 
     protected function send(array $basket): TestResponse
@@ -88,7 +88,7 @@ trait BuildsOnlineShop
 
     protected function paidDelivery(int $tip = 0): OnlineOrder
     {
-        $this->choose('delivery');
+        $this->choose();
         $token = $this->send($this->delivery(['tip' => $tip]))->assertOk()->json('token');
         $this->postJson("/grill-house/order/{$token}/test-payment")->assertOk();
 

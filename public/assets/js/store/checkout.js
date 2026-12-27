@@ -4,7 +4,17 @@
   window.usfmsCheckout = true;
   const DETAILS = 'usfms-details'; // kept for this browser tab only, because they are personal
   const read = (key) => { try { return JSON.parse(sessionStorage.getItem(key)) || {}; } catch { return {}; } };
-  const pickAddress = (address) => (address ? { address_line1: address.address_line1, address_line2: address.address_line2 || '', town: address.town, delivery_notes: address.delivery_notes || '' } : {});
+  const pickAddress = (address) => (address ? { postcode: address.postcode, address_line1: address.address_line1, address_line2: address.address_line2 || '', town: address.town, delivery_notes: address.delivery_notes || '' } : {});
+  const POSTCODE = /^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i;
+  const SERVICE = 'usfms-service'; // survives a trip back to the menu, and is forgotten once the order is sent
+  // What they typed before, unless they have since searched for shops near another postcode.
+  const startForm = (config) => {
+    const saved = read(`${DETAILS}:${config.customer?.id ?? 'guest'}`);
+    const known = config.addresses.find((address) => address.postcode === config.postcode) || (config.postcode ? null : config.addresses[0]);
+    const place = { postcode: config.postcode || '', address_line1: '', address_line2: '', town: '', delivery_notes: '', ...pickAddress(known) };
+    const moved = config.postcode && saved.searched !== config.postcode;
+    return { name: config.customer?.name ?? '', phone: config.customer?.phone ?? '', email: config.customer?.email ?? '', notes: '', ...place, ...saved.form, ...(moved ? place : {}) };
+  };
   let stripeScript;
   const loadStripe = () => stripeScript ??= new Promise((resolve, reject) => {
     document.head.append(Object.assign(document.createElement('script'), {
@@ -17,10 +27,11 @@
       config,
       // Kept apart per login, so one person's details never appear for the next.
       detailsKey: `${DETAILS}:${config.customer?.id ?? 'guest'}`,
-      form: {
-        name: config.customer?.name ?? '', phone: config.customer?.phone ?? '', email: config.customer?.email ?? '', address_line1: '', address_line2: '', town: '', delivery_notes: '', notes: '',
-        ...pickAddress(config.addresses[0]), ...read(`${DETAILS}:${config.customer?.id ?? 'guest'}`),
-      },
+      form: startForm(config),
+      service: null, // 'delivery' or 'collection' once the customer has chosen
+      quote: null, // the delivery fee and minimum for form.postcode
+      checking: false,
+      checkTurn: 0,
       addresses: config.addresses,
       promo: null,
       promoCode: '',
@@ -36,18 +47,69 @@
       cardReady: false,
 
       init() {
-        this.$watch('form', (form) => sessionStorage.setItem(this.detailsKey, JSON.stringify(form)));
+        this.$watch('form', (form) => sessionStorage.setItem(this.detailsKey, JSON.stringify({ form, searched: config.postcode })));
+        for (const changed of ['service', 'quote']) this.$watch(changed, () => this.updateAmount());
+        const before = sessionStorage.getItem(SERVICE)?.split(':');
+        if (Number(before?.[0]) === config.shop_id && this.shop[before[1]]?.open) this.pick(before[1]);
         this.$watch('promo', () => this.updateAmount());
         this.$watch('usePoints', () => this.updateAmount());
-        if (config.gateway === 'stripe' && this.cart.length) this.mountCard();
         this.$watch('payment', () => this.updateAmount());
         this.$watch('tip', () => this.updateAmount());
-        this.$watch('cart', () => { this.updateAmount(); if (this.cart.length && config.gateway === 'stripe' && !this.elements) this.mountCard(); });
+        this.$watch('cart', () => { this.updateAmount(); this.mountCard(); });
       },
       destroy() { if (this.cardElement) Alpine.raw(this.cardElement).destroy(); },
 
+      // ---- Delivery or pickup ----
+      pick(service) {
+        this.service = service;
+        sessionStorage.setItem(SERVICE, `${config.shop_id}:${service}`);
+        if (config.gateway && !config.in_person[service]) this.payment = 'card';
+        if (service === 'delivery' && !this.quote) this.checkPostcode();
+        this.$nextTick(() => this.mountCard());
+      },
+      optionText(service) {
+        const { on, open, minutes, text } = this.shop[service];
+        if (!on) return `No ${service === 'delivery' ? 'delivery' : 'pickup'} from this shop`;
+        return open ? `${service === 'delivery' ? 'With you' : 'Ready'} in about ${minutes} minutes` : text;
+      },
+      postcodeTyped() {
+        this.checkTurn += 1; // an answer for the old postcode no longer counts
+        this.quote = null;
+        this.checking = false;
+        clearTimeout(this.checkTimer);
+        if (POSTCODE.test(this.form.postcode.trim())) this.checkTimer = setTimeout(() => this.checkPostcode(), 500);
+      },
+      async checkPostcode() {
+        clearTimeout(this.checkTimer);
+        if (this.quote || this.checking || !this.form.postcode.trim()) return;
+        const turn = this.checkTurn += 1;
+        this.checking = true;
+        delete this.errors.postcode;
+        try {
+          const quote = await window.usfmsStore.post(config.delivery_url, { shop_id: config.shop_id, postcode: this.form.postcode }, this.csrf);
+          if (turn !== this.checkTurn) return;
+          this.form.postcode = quote.postcode;
+          this.quote = quote;
+        } catch (error) {
+          if (turn !== this.checkTurn) return;
+          this.errors.postcode = error.message;
+        }
+        this.checking = false;
+      },
+      deliveryText() {
+        if (this.checking) return 'Checking your postcode...';
+        if (!this.quote) return this.errors.postcode ? '' : 'Enter your postcode to see the delivery fee.';
+        const { fee, min_order: minimum } = this.quote;
+        return `${fee ? `${window.usfmsStore.money(fee)} delivery` : 'Free delivery'}${minimum ? `, minimum order ${window.usfmsStore.money(minimum)}` : ''}.`;
+      },
+      fee() { return this.service === 'delivery' ? this.quote?.fee || 0 : 0; },
+      shortBy() { return this.service === 'delivery' && this.quote ? Math.max(0, this.quote.min_order - this.subtotal()) : 0; },
+      isOpen() { return Boolean(this.service && this.shop[this.service].open); },
+
       async mountCard() {
-        try { await loadStripe(); } catch { this.problem = 'The card form could not load. Check your connection, then reload this page.'; this.stale = true; return; }
+        if (config.gateway !== 'stripe' || !this.service || !this.cart.length || this.elements || this.mounting) return;
+        this.mounting = true;
+        try { await loadStripe(); } catch { this.mounting = false; this.problem = 'The card form could not load. Check your connection, then reload this page.'; this.stale = true; return; }
         const style = getComputedStyle(document.body);
         const css = (name) => style.getPropertyValue(name).trim();
         // Not reactive: Alpine must not wrap Stripe's own objects.
@@ -60,7 +122,7 @@
         this.cardElement.on('ready', () => { this.cardReady = true; });
         this.cardElement.mount(this.$refs.card);
       },
-      useAddress(address) { Object.assign(this.form, pickAddress(address)); this.errors = {}; },
+      useAddress(address) { Object.assign(this.form, pickAddress(address)); this.errors = {}; this.postcodeTyped(); this.checkPostcode(); },
 
       // ---- Money off. The same sum as OnlineOrderService::discount(). ----
       subtotal() { return this.cart.length ? window.usfmsPricing.price(this.menu, this.order()).subtotal : 0; },
@@ -89,9 +151,9 @@
         const { pence, name, promo, points } = this.off();
         const menu = { ...this.menu, discounts: [{ id: 'online', name, type: 'fixed', value: pence }] };
         const priced = window.usfmsPricing.price(menu, { ...this.order(), discount_id: promo || points ? 'online' : null });
-        return { ...priced, total: priced.total + (this.quote?.fee || 0) };
+        return { ...priced, total: priced.total + this.fee() };
       },
-      earns() { return config.points && this.cart.length ? Math.floor((this.totals().total - (this.quote?.fee || 0)) / 100) * config.points.per_pound : 0; },
+      earns() { return config.points && this.cart.length ? Math.floor((this.totals().total - this.fee()) / 100) * config.points.per_pound : 0; },
       async applyPromo() {
         if (!this.promoCode.trim() || this.promoBusy) return;
         this.promoBusy = true;
@@ -103,18 +165,19 @@
       amount() { return Math.max(30, this.totals().total + this.tipDue()); },
       updateAmount() { if (this.elements && this.cart.length) Alpine.raw(this.elements).update({ amount: this.amount() }); },
 
-      tipDue() { return config.service === 'delivery' && this.payment === 'card' ? this.tip : 0; },
+      tipDue() { return this.service === 'delivery' && this.payment === 'card' ? this.tip : 0; },
       readTip() {
         const pounds = Number(this.otherTip.replace(/[£\s]/g, ''));
         this.tip = Number.isFinite(pounds) && pounds > 0 ? Math.min(5000, Math.round(pounds * 100)) : 0;
       },
       ready() {
-        const canPay = this.payment === 'in_person' ? config.in_person : config.gateway === 'simulated' || this.cardReady;
-        return !this.busy && canPay && this.cart.length > 0 && this.isOpen() && this.shortBy() === 0;
+        const canPay = this.payment === 'in_person' ? config.in_person[this.service] : config.gateway === 'simulated' || this.cardReady;
+        return !this.busy && canPay && this.cart.length > 0 && this.isOpen() && this.shortBy() === 0 && (this.service !== 'delivery' || this.quote !== null);
       },
       buttonText() {
         if (this.busy) return 'One moment...';
         if (!this.isOpen()) return 'The shop is closed right now';
+        if (this.service === 'delivery' && !this.quote) return this.checking ? 'Checking your postcode...' : this.errors.postcode ? 'Check your postcode' : 'Enter your postcode first';
         if (this.shortBy() > 0) return `Add ${window.usfmsStore.money(this.shortBy())} more for delivery`;
         const total = window.usfmsStore.money(this.totals().total + this.tipDue());
         return this.payment === 'card' ? `Pay ${total}` : `Place order, ${total}`;
@@ -144,10 +207,10 @@
           const { error } = await Alpine.raw(this.elements).submit(); // checks the card fields first
           if (error) { this.busy = false; return; }
         }
-        const { delivery_notes, address_line1, address_line2, town, ...details } = this.form;
+        const { delivery_notes, address_line1, address_line2, town, postcode, ...details } = this.form;
         const body = {
-          shop_id: config.shop_id, service: config.service, payment: this.payment, total: this.totals().total, tip: this.tipDue(),
-          promo: this.off().promo, points: this.off().points, items: this.order().items, ...details, ...(config.service === 'delivery' ? { address_line1, address_line2, town, delivery_notes } : {}),
+          shop_id: config.shop_id, service: this.service, payment: this.payment, total: this.totals().total, tip: this.tipDue(),
+          promo: this.off().promo, points: this.off().points, items: this.order().items, ...details, ...(this.service === 'delivery' ? { address_line1, address_line2, town, postcode, delivery_notes } : {}),
         };
         // Pressing the button again after a lost answer must not order twice, but a changed order is a new one.
         const same = JSON.stringify(body);
@@ -187,6 +250,7 @@
         if (config.sent && sessionStorage.getItem('usfms-sent') === config.token) {
           sessionStorage.removeItem('usfms-sent');
           sessionStorage.removeItem('usfms-attempt');
+          sessionStorage.removeItem(SERVICE);
           this.cart = [];
         }
         if (!config.finished) this.timer = setInterval(() => this.check(), 8000);

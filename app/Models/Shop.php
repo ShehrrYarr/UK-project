@@ -65,6 +65,18 @@ class Shop extends TenantModel
         return $this->is_active && $this->online_enabled && ($service === 'delivery' ? $this->delivery_enabled : $this->collection_enabled);
     }
 
+    /** Takes online orders of any kind, whatever the time. */
+    public function offersAny(): bool
+    {
+        return $this->offers('collection') || $this->offers('delivery');
+    }
+
+    /** What customers and staff call it; the database still says "collection". */
+    public static function serviceName(string $service): string
+    {
+        return $service === 'delivery' ? 'delivery' : 'pickup';
+    }
+
     public function isPaused(): bool
     {
         return $this->online_paused_until !== null && $this->online_paused_until->isFuture();

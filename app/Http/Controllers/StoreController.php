@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Exceptions\PostcodeLookupFailed;
 use App\Models\Shop;
 use App\Models\Storefront;
-use App\Services\DeliveryQuoter;
 use App\Services\OnlineMenu;
 use App\Services\PostcodeLookup;
 use App\Services\ShopFinder;
+use App\Support\Postcode;
 use App\Support\StorePage;
 use App\Support\StoreVisit;
 use App\Tenancy\TenantContext;
@@ -47,7 +47,7 @@ class StoreController extends Controller
         // A link to one shop's menu, for example from its social media page.
         if ($shop !== null) {
             $found = $this->finder->shops()->find($shop) ?? abort(404);
-            $this->visit->choose($found, $found->collection_enabled ? 'collection' : 'delivery', null, null);
+            $this->visit->choose($found, null);
 
             return redirect()->route('store.menu');
         }
@@ -88,32 +88,16 @@ class StoreController extends Controller
             $postcode = null;
         }
 
-        return response()->json(['postcode' => $postcode, 'from' => ['lat' => $place['lat'], 'lng' => $place['lng']], 'shops' => $this->finder->near($place, $postcode)]);
+        return response()->json(['postcode' => $postcode, 'from' => ['lat' => $place['lat'], 'lng' => $place['lng']], 'shops' => $this->finder->near($place)]);
     }
 
-    public function choose(Request $request, DeliveryQuoter $quoter): JsonResponse
+    public function choose(Request $request): JsonResponse
     {
         abort_unless($this->isOpen(), 404);
-        $data = $request->validate(['shop_id' => 'required|integer', 'service' => 'required|in:collection,delivery', 'postcode' => 'nullable|required_if:service,delivery|string|max:12'],
-            ['postcode.required_if' => 'Enter your postcode so we can check that we deliver to you.']);
+        $data = $request->validate(['shop_id' => 'required|integer', 'postcode' => 'nullable|string|max:12']);
         /** @var Shop $shop */
         $shop = $this->finder->shops()->find($data['shop_id']) ?? abort(404);
-        if (! $shop->offers($data['service'])) {
-            throw ValidationException::withMessages(['service' => "{$shop->name} does not offer {$data['service']}."]);
-        }
-
-        $quote = null;
-        if ($data['service'] === 'delivery') {
-            try {
-                $quote = $quoter->quote($shop, $data['postcode']);
-            } catch (PostcodeLookupFailed) {
-                throw ValidationException::withMessages(['postcode' => 'We cannot check delivery addresses right now. Try again shortly, or choose collection.']);
-            }
-            if ($quote === null) {
-                throw ValidationException::withMessages(['postcode' => "{$shop->name} does not deliver to {$data['postcode']}."]);
-            }
-        }
-        $this->visit->choose($shop, $data['service'], $quote['postcode'] ?? $data['postcode'] ?? null, $quote ? ['fee' => $quote['fee'], 'min_order' => $quote['min_order']] : null);
+        $this->visit->choose($shop, Postcode::normalise($data['postcode'] ?? ''));
 
         return response()->json(['url' => route('store.menu')]);
     }

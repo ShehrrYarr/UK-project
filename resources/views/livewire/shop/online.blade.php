@@ -261,10 +261,10 @@ new #[Title('Online ordering')] class extends Component
                     <div class="col-lg-6">
                         <h6 class="mb-4">What customers can order</h6>
                         <x-ui.switch label="Take online orders" model="settings.online_enabled" />
-                        <x-ui.switch label="Collection" model="settings.collection_enabled" />
+                        <x-ui.switch label="Pickup" model="settings.collection_enabled" />
                         <x-ui.switch label="Delivery" model="settings.delivery_enabled" />
                         <h6 class="mb-4 mt-6">Paying in person</h6>
-                        <x-ui.switch label="Pay when collecting" model="settings.pay_on_collection" />
+                        <x-ui.switch label="Pay at pickup" model="settings.pay_on_collection" />
                         <x-ui.switch label="Pay the driver" model="settings.pay_on_delivery" hint="Card payments online are set up by the Super Admin." />
                     </div>
                     <div class="col-lg-6">
@@ -303,10 +303,10 @@ new #[Title('Online ordering')] class extends Component
         <div class="row" wire:key="hours">
             <div class="col-xl-8">
                 <form class="card" wire:submit="saveHours">
-                    <div class="card-header hstack justify-content-between"><h5 class="card-title mb-0">Weekly hours</h5><button type="button" class="btn btn-sm btn-light" wire:click="copyHours">Copy collection hours to delivery</button></div>
+                    <div class="card-header hstack justify-content-between"><h5 class="card-title mb-0">Weekly hours</h5><button type="button" class="btn btn-sm btn-light" wire:click="copyHours">Copy pickup hours to delivery</button></div>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>Day</th><th>Collection</th><th>Delivery</th></tr></thead>
+                            <thead><tr><th>Day</th><th>Pickup</th><th>Delivery</th></tr></thead>
                             <tbody>
                                 @foreach ($this::DAYS as $day => $name)
                                     <tr wire:key="d{{ $day }}">
@@ -314,11 +314,11 @@ new #[Title('Online ordering')] class extends Component
                                         @foreach (['collection', 'delivery'] as $service)
                                             <td>
                                                 <div class="hstack gap-2">
-                                                    <div class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" wire:model.live="hours.{{ $day }}.{{ $service }}.open" aria-label="{{ $name }} {{ $service }}"></div>
+                                                    <div class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" wire:model.live="hours.{{ $day }}.{{ $service }}.open" aria-label="{{ $name }} {{ \App\Models\Shop::serviceName($service) }}"></div>
                                                     @if ($hours[$day][$service]['open'])
-                                                        <input type="time" class="form-control form-control-sm w-auto" wire:model="hours.{{ $day }}.{{ $service }}.opens" aria-label="{{ $name }} {{ $service }} opens" required>
+                                                        <input type="time" class="form-control form-control-sm w-auto" wire:model="hours.{{ $day }}.{{ $service }}.opens" aria-label="{{ $name }} {{ \App\Models\Shop::serviceName($service) }} opens" required>
                                                         <span>to</span>
-                                                        <input type="time" class="form-control form-control-sm w-auto" wire:model="hours.{{ $day }}.{{ $service }}.closes" aria-label="{{ $name }} {{ $service }} closes" required>
+                                                        <input type="time" class="form-control form-control-sm w-auto" wire:model="hours.{{ $day }}.{{ $service }}.closes" aria-label="{{ $name }} {{ \App\Models\Shop::serviceName($service) }} closes" required>
                                                     @else
                                                         <span class="text-muted">Closed</span>
                                                     @endif

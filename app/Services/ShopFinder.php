@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Exceptions\PostcodeLookupFailed;
 use App\Models\Shop;
 use App\Support\Distance;
 use Illuminate\Database\Eloquent\Collection;
@@ -10,8 +9,6 @@ use Illuminate\Database\Eloquent\Collection;
 /** Lists the shops that take online orders, nearest first. */
 class ShopFinder
 {
-    public function __construct(private DeliveryQuoter $quoter) {}
-
     /** @return Collection<int, Shop> */
     public function shops(): Collection
     {
@@ -23,31 +20,20 @@ class ShopFinder
      * @param  array{lat: float, lng: float}|null  $from
      * @return list<array<string, mixed>>
      */
-    public function near(?array $from, ?string $postcode): array
+    public function near(?array $from): array
     {
-        return $this->shops()->map(fn (Shop $shop) => $this->describe($shop, $from, $postcode))
+        return $this->shops()->map(fn (Shop $shop) => $this->describe($shop, $from))
             ->sortBy(fn (array $shop) => [$shop['miles'] ?? INF, $shop['name']])->values()->all();
     }
 
     /** @return array<string, mixed> */
-    public function describe(Shop $shop, ?array $from = null, ?string $postcode = null): array
+    public function describe(Shop $shop, ?array $from = null): array
     {
-        $delivery = $this->service($shop, 'delivery');
-        if ($delivery['on'] && $postcode) {
-            try {
-                $quote = $this->quoter->quote($shop, $postcode);
-                $delivery['quote'] = $quote ? ['fee' => $quote['fee'], 'min_order' => $quote['min_order']] : null;
-                $delivery['reaches'] = $quote !== null;
-            } catch (PostcodeLookupFailed) {
-                $delivery['reaches'] = null; // unknown
-            }
-        }
-
         return [
             'id' => $shop->id, 'name' => $shop->name, 'address' => $shop->address, 'postcode' => $shop->postcode, 'phone' => $shop->phone,
             'lat' => $shop->latitude, 'lng' => $shop->longitude,
             'miles' => $from && $shop->latitude !== null && $shop->longitude !== null ? round(Distance::miles($from['lat'], $from['lng'], $shop->latitude, $shop->longitude), 1) : null,
-            'collection' => $this->service($shop, 'collection'), 'delivery' => $delivery,
+            'collection' => $this->service($shop, 'collection'), 'delivery' => $this->service($shop, 'delivery'),
         ];
     }
 

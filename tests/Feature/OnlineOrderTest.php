@@ -55,7 +55,7 @@ class OnlineOrderTest extends TestCase
         $online = OnlineOrder::where('token', $token)->sole();
         $this->assertSame(OnlineOrderState::Placed, $online->state);
         $this->assertSame(0, Order::count(), 'Nothing reaches the kitchen before the shop accepts.');
-        $this->get("/grill-house/order/{$token}")->assertOk()->assertSee('Order sent')->assertSee('Pay when you collect');
+        $this->get("/grill-house/order/{$token}")->assertOk()->assertSee('Order sent')->assertSee('Pay when you pick up');
         $before = $this->getJson("/grill-house/order/{$token}/status")->json('key');
 
         $online = $this->service()->accept($online, $this->admin, 25);
@@ -128,7 +128,7 @@ class OnlineOrderTest extends TestCase
 
     public function test_scheduler_finds_a_payment_whose_customer_left(): void
     {
-        $this->choose('delivery');
+        $this->choose();
         $online = OnlineOrder::where('token', $this->send($this->delivery())->json('token'))->sole();
         app(SimulatedGateway::class)->authorise($online->payment_ref);
         $this->travel(2)->minutes();
@@ -150,7 +150,7 @@ class OnlineOrderTest extends TestCase
         $this->send(['name' => 'Someone else'] + $basket)->assertStatus(409)->assertJson(['reason' => 'already_sent']);
         $this->assertSame(1, OnlineOrder::count());
 
-        $this->choose('delivery');
+        $this->choose();
         $this->send($this->delivery(['payment' => 'in_person']))->assertStatus(422)->assertJson(['reason' => 'payment_method']);
         $this->send($this->delivery(['address_line1' => '']))->assertJsonValidationErrors('address_line1');
         $one = [['item_id' => $this->burger->id, 'quantity' => 1]];
@@ -166,6 +166,39 @@ class OnlineOrderTest extends TestCase
         $this->shop->update(['online_paused_until' => now()->addHour()]);
         $this->send($this->basket())->assertStatus(409)->assertJson(['reason' => 'closed']);
         $this->assertSame(1, OnlineOrder::count());
+    }
+
+    public function test_delivery_or_pickup_is_decided_at_checkout(): void
+    {
+        $check = fn (string $postcode) => $this->postJson('/grill-house/checkout/delivery', ['shop_id' => $this->shop->id, 'postcode' => $postcode]);
+        $check('NW1 8AB')->assertStatus(409)->assertJson(['reason' => 'shop_changed']);
+        $this->choose();
+        $this->get('/grill-house/checkout')->assertOk()->assertSee('Delivery or pickup?')->assertDontSee('Collection');
+
+        $check('nw18ab')->assertOk()->assertExactJson(['postcode' => 'NW1 8AB', 'fee' => 250, 'min_order' => 1000]);
+        $check('NW1')->assertJsonValidationErrors(['postcode' => 'Enter a full UK postcode']);
+        $check('')->assertJsonValidationErrors('postcode');
+        Http::fake(['*/postcodes/M1%201AE' => Http::response(['result' => ['latitude' => 53.4794, 'longitude' => -2.2453]])]);
+        $check('M1 1AE')->assertStatus(422)->assertJson(['reason' => 'delivery', 'message' => "{$this->shop->name} does not deliver to M1 1AE."]);
+
+        // The server decides again when the order is sent, whatever the page showed.
+        $this->send($this->delivery(['postcode' => 'M1 1AE']))->assertStatus(422)->assertJson(['reason' => 'delivery']);
+        $this->send($this->delivery(['postcode' => '']))->assertJsonValidationErrors('postcode');
+        $this->send($this->delivery(['total' => 1100]))->assertStatus(409)->assertJson(['reason' => 'menu_changed']);
+        $this->send($this->delivery(['service' => null]))->assertJsonValidationErrors('service');
+        $this->assertSame(0, OnlineOrder::count());
+
+        // Neither choice needs the shop to be picked again.
+        $delivery = OnlineOrder::where('token', $this->send($this->delivery())->assertOk()->json('token'))->sole();
+        $this->assertSame(['delivery', 'NW1 8AB', '2.50'], [$delivery->service, $delivery->postcode, $delivery->delivery_fee]);
+        $pickup = OnlineOrder::where('token', $this->send($this->basket())->assertOk()->json('token'))->sole();
+        $this->assertSame(['collection', null, '0.00'], [$pickup->service, $pickup->postcode, $pickup->delivery_fee]);
+
+        $this->shop->update(['delivery_enabled' => false]);
+        $this->send($this->delivery())->assertStatus(409)->assertJson(['reason' => 'closed'])->assertSee('not taking delivery orders');
+        $this->shop->update(['delivery_enabled' => true, 'collection_enabled' => false]);
+        $this->send($this->basket())->assertStatus(409)->assertSee('not taking pickup orders');
+        $this->get('/grill-house/checkout')->assertOk();
     }
 
     public function test_shop_can_accept_automatically(): void
@@ -245,7 +278,7 @@ class OnlineOrderTest extends TestCase
 
             return Http::response($intent);
         });
-        $this->choose('delivery');
+        $this->choose();
         $this->get('/grill-house/checkout')->assertSee('pk_test_abc')->assertDontSee('sk_test_topsecret');
         $online = OnlineOrder::where('token', $this->send($this->delivery())->assertOk()->assertJson(['secret' => 'pi_1_secret_x'])->json('token'))->sole();
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request['amount'] === 1350 && $request['capture_method'] === 'manual' && $request->hasHeader('Idempotency-Key') && $request->hasHeader('Authorization', 'Bearer sk_test_topsecret'));

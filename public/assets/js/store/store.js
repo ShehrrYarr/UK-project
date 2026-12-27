@@ -41,7 +41,7 @@
       addedShown: false,
 
       init() {
-        this.near = { list: this.shops, postcode: this.postcode || '', from: null, busy: false, error: '', service: this.service };
+        this.near = { list: this.shops, postcode: this.postcode || '', from: null, busy: false, error: '' };
         if (this.shop) {
           try { this.cart = JSON.parse(localStorage.getItem(this.cartKey())) || []; } catch { this.cart = []; }
           this.cart = this.cart.filter((row) => this.priceRow(row));
@@ -71,7 +71,7 @@
       cartKey() { return `usfms-cart:${this.brand}:${this.shop.id}`; },
 
       // ---- Choosing a shop ----
-      near: { list: [], postcode: '', from: null, busy: false, error: '', service: 'collection' },
+      near: { list: [], postcode: '', from: null, busy: false, error: '' },
       pendingItem: null,
       findShop() {
         this.near.error = '';
@@ -104,24 +104,17 @@
         } catch (error) { this.near.error = error.message; }
         this.near.busy = false;
       },
-      // Shops that offer the chosen service, nearest first; ones that cannot deliver there go last.
-      nearShops() {
-        const usable = (shop) => shop[this.near.service].on && (this.near.service !== 'delivery' || shop.delivery.reaches !== false);
-        return [...this.near.list].sort((a, b) => usable(b) - usable(a));
+      // "Pickup in about 15 minutes", "Delivery opens at 17:00"
+      serviceText(shop, service) {
+        const { open, minutes, text } = shop[service];
+        return `${service === 'delivery' ? 'Delivery' : 'Pickup'} ${open ? `in about ${minutes} minutes` : text.charAt(0).toLowerCase() + text.slice(1)}`;
       },
-      canChoose(shop) { return shop[this.near.service].on && (this.near.service !== 'delivery' || shop.delivery.reaches !== false); },
-      deliveryText(shop) {
-        if (!shop.delivery.on) return 'No delivery from this shop';
-        if (shop.delivery.reaches === false) return `Does not deliver to ${this.near.postcode}`;
-        if (!shop.delivery.quote) return 'Enter your postcode to see the delivery fee';
-        const { fee, min_order: minimum } = shop.delivery.quote;
-        return `${fee ? `${money(fee)} delivery` : 'Free delivery'}${minimum ? `, minimum order ${money(minimum)}` : ''}`;
-      },
+      servicesText(shop) { return ['delivery', 'collection'].filter((service) => shop[service].on).map((service) => this.serviceText(shop, service)).join('. '); },
       async choose(shop) {
         this.near.busy = true;
         this.near.error = '';
         try {
-          const { url } = await window.usfmsStore.post(this.urls.choose, { shop_id: shop.id, service: this.near.service, postcode: this.near.postcode || null }, this.csrf);
+          const { url } = await window.usfmsStore.post(this.urls.choose, { shop_id: shop.id, postcode: this.near.postcode || null }, this.csrf);
           if (this.pendingItem) sessionStorage.setItem('usfms-open-item', this.pendingItem);
           this.$refs.picker.close();
           Livewire.navigate(url);
@@ -230,7 +223,7 @@
       totals() {
         if (!this.cart.length) return { lines: [], subtotal: 0, fees: [], total: 0 };
         const priced = window.usfmsPricing.price(this.menu, this.order());
-        return { ...priced, delivery: this.quote?.fee || 0, total: priced.total + (this.quote?.fee || 0) };
+        return priced;
       },
       count() { return this.cart.reduce((sum, row) => sum + row.quantity, 0); },
       describe(row) {
@@ -245,8 +238,8 @@
         row.quantity = Math.min(99, row.quantity + by);
         this.cart = row.quantity < 1 ? this.cart.filter((other) => other.uid !== row.uid) : [...this.cart];
       },
-      shortBy() { return this.quote ? Math.max(0, this.quote.min_order - this.totals().subtotal) : 0; },
-      isOpen() { return Boolean(this.shop?.[this.service].open); },
+      // For delivery or for pickup. Checkout asks which one, and has its own isOpen().
+      isOpen() { return Boolean(this.shop?.delivery.open || this.shop?.collection.open); },
       toggleBasket(open) {
         this.basketOpen = open;
         document.documentElement.classList.toggle('no-scroll', open);

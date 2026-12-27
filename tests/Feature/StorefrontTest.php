@@ -106,23 +106,22 @@ class StorefrontTest extends TestCase
     {
         $this->postJson('/grill-house/shops-near', ['postcode' => 'nw18ab'])->assertOk()
             ->assertJsonPath('postcode', 'NW1 8AB')->assertJsonPath('shops.0.id', $this->shop->id)
-            ->assertJsonPath('shops.0.delivery.quote', ['fee' => 250, 'min_order' => 1200])->assertJsonPath('shops.1.delivery.reaches', false);
+            ->assertJsonPath('shops.0.delivery.on', true);
         $this->postJson('/grill-house/shops-near', ['lat' => 53.48, 'lng' => -2.24])->assertOk()->assertJsonPath('shops.0.id', $this->far->id)->assertJsonPath('postcode', 'NW1 8AB');
         $this->postJson('/grill-house/shops-near', ['postcode' => 'ZZ99 9ZZ'])->assertJsonValidationErrorFor('postcode');
         $this->postJson('/grill-house/shops-near', [])->assertUnprocessable();
     }
 
-    public function test_choosing_a_shop_checks_the_delivery_area_and_the_brand(): void
+    public function test_choosing_a_shop_stays_within_the_brand(): void
     {
         $choose = fn (array $data) => $this->postJson('/grill-house/choose-shop-online', $data);
-        $choose(['shop_id' => $this->shop->id, 'service' => 'delivery'])->assertJsonValidationErrorFor('postcode');
-        $choose(['shop_id' => $this->far->id, 'service' => 'delivery', 'postcode' => 'NW1 8AB'])->assertJsonValidationErrorFor('postcode');
-        $choose(['shop_id' => $this->shop->id, 'service' => 'delivery', 'postcode' => 'nw1 8ab'])->assertOk();
-        $this->get('/grill-house/menu')->assertSee('Delivery to NW1 8AB')->assertSee('Burger CAM')->assertDontSee('Burger MAN');
+        $choose(['postcode' => 'nw1 8ab'])->assertJsonValidationErrorFor('shop_id');
+        $choose(['shop_id' => $this->shop->id, 'postcode' => 'nw1 8ab'])->assertOk();
+        $this->get('/grill-house/menu')->assertSee('NW1 8AB')->assertSee('Burger CAM')->assertDontSee('Burger MAN');
 
         $this->context()->clear();
         $other = $this->context()->runAs($this->makeTenant('other-brand'), fn () => $this->makeShop('OTH', ['online_enabled' => true, 'collection_enabled' => true]));
-        $choose(['shop_id' => $other->id, 'service' => 'collection'])->assertNotFound();
+        $choose(['shop_id' => $other->id])->assertNotFound();
         $this->get("/grill-house/menu/{$other->id}")->assertNotFound();
         $this->get("/grill-house/menu/{$this->far->id}")->assertRedirect('/grill-house/menu');
         $this->get('/grill-house/menu')->assertSee('Burger MAN');

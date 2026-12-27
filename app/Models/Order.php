@@ -40,7 +40,7 @@ class Order extends ShopModel
     {
         return match (true) {
             $this->order_source === OrderSource::Delivery => 'Delivery',
-            $this->order_source === OrderSource::Online => 'Collection',
+            $this->order_source === OrderSource::Online => 'Pickup',
             $this->order_type === OrderType::EatIn => 'Eat-In',
             default => 'Takeaway',
         };

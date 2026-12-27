@@ -123,11 +123,11 @@ class DeliveryTest extends TestCase
         $this->service()->accept($collection, $this->admin)->order->update(['status' => OrderStatus::Ready]);
         $rejected = OnlineOrder::where('token', $this->send($this->basket())->json('token'))->sole();
         $this->service()->reject($rejected, 'Sorry, we are closing early today');
-        $this->assertSame(['Order sent', 'Order confirmed (W-0002)', 'Ready to collect (W-0002)', 'Order sent', 'Order cancelled'], array_slice($this->subjects(), 3));
+        $this->assertSame(['Order sent', 'Order confirmed (W-0002)', 'Ready to pick up (W-0002)', 'Order sent', 'Order cancelled'], array_slice($this->subjects(), 3));
         $this->assertStringContainsString('closing early', Mail::sent(OrderUpdate::class)->last()->render());
 
         // Never paid, so never an order.
-        $this->choose('delivery');
+        $this->choose();
         $this->send($this->delivery());
         $this->travel(31)->minutes();
         $this->artisan('online:tend');
@@ -178,7 +178,7 @@ class DeliveryTest extends TestCase
     public function test_courier_needs_an_order_that_is_already_paid(): void
     {
         $this->shop->update(['pay_on_delivery' => true]);
-        $this->choose('delivery');
+        $this->choose();
         $online = OnlineOrder::where('token', $this->send($this->delivery(['payment' => 'in_person']))->assertOk()->json('token'))->sole();
         $online = $this->service()->accept($online, $this->admin);
         $driver = $this->makeUser(UserRole::Driver, $this->shop);

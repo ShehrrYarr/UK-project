@@ -6,22 +6,19 @@
     </div>
     <div class="dialog-body picker-body">
         <div>
-            <div class="segments" role="group" aria-label="How do you want it?">
-                <button type="button" x-on:click="near.service = 'collection'" x-bind:aria-pressed="near.service === 'collection'">Collection</button>
-                <button type="button" x-on:click="near.service = 'delivery'" x-bind:aria-pressed="near.service === 'delivery'">Delivery</button>
-            </div>
             <x-store.finder />
             <ul class="shop-list">
-                <template x-for="(option, index) in nearShops()" x-bind:key="option.id">
+                <template x-for="(option, index) in near.list" x-bind:key="option.id">
                     <li>
-                        <button type="button" class="shop-option" x-on:click="choose(option)" x-bind:disabled="near.busy || !canChoose(option)">
+                        <button type="button" class="shop-option" x-on:click="choose(option)" x-bind:disabled="near.busy">
                             <span class="shop-name"><b x-text="option.name"></b>
-                                <em x-show="index === 0 && near.from && canChoose(option) && nearShops().length > 1">Closest to you</em></span>
+                                <em x-show="index === 0 && near.from && near.list.length > 1">Closest to you</em></span>
                             <span x-text="[option.address, option.postcode].filter(Boolean).join(', ')"></span>
                             <span class="shop-facts">
                                 <span x-show="option.miles !== null" x-text="`${option.miles} miles away`"></span>
-                                <span x-bind:class="option[near.service].open ? 'is-open' : 'is-closed'" x-text="option[near.service].text"></span>
-                                <span x-show="near.service === 'delivery'" x-text="deliveryText(option)"></span>
+                                <template x-for="service in ['delivery', 'collection'].filter((name) => option[name].on)" x-bind:key="service">
+                                    <span x-bind:class="option[service].open ? 'is-open' : 'is-closed'" x-text="serviceText(option, service)"></span>
+                                </template>
                             </span>
                         </button>
                     </li>

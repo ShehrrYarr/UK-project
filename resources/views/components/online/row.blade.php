@@ -2,11 +2,11 @@
 @php($tracked = new \App\Support\TrackedOrder($online))
 @php($order = $online->order)
 <tr {{ $attributes }}>
-    <td class="fw-medium">{{ $order?->order_no ?? '-' }}<div><x-ui.badge :color="$online->isDelivery() ? 'primary' : 'info'">{{ $online->isDelivery() ? 'Delivery' : 'Collection' }}</x-ui.badge></div></td>
+    <td class="fw-medium">{{ $order?->order_no ?? '-' }}<div><x-ui.badge :color="$online->isDelivery() ? 'primary' : 'info'">{{ $online->isDelivery() ? 'Delivery' : 'Pickup' }}</x-ui.badge></div></td>
     <td class="{{ $late ? 'text-danger fw-semibold' : '' }}">{{ local_time($earlier ? $online->placed_at : $online->due_at, 'H:i') }}{{ $late ? ' late' : '' }}</td>
     <td class="text-wrap">{{ $online->customer_name }}<div class="text-muted fs-12">{{ $online->customer_phone }}</div>@if ($online->isDelivery()) <div class="text-muted fs-12">{{ $online->address() }}</div> @endif</td>
     <td class="text-wrap">
-        @if ($order) <x-ui.badge :color="['cancelled' => 'danger', 'ready' => 'success', 'out' => 'primary', 'done' => 'secondary'][$tracked->stage()] ?? 'info'">{{ ['accepted' => 'New', 'preparing' => 'Preparing', 'ready' => 'Ready', 'out' => 'On its way', 'done' => $online->isDelivery() ? 'Delivered' : 'Collected', 'cancelled' => 'Cancelled'][$tracked->stage()] }}</x-ui.badge>
+        @if ($order) <x-ui.badge :color="['cancelled' => 'danger', 'ready' => 'success', 'out' => 'primary', 'done' => 'secondary'][$tracked->stage()] ?? 'info'">{{ ['accepted' => 'New', 'preparing' => 'Preparing', 'ready' => 'Ready', 'out' => 'On its way', 'done' => $online->isDelivery() ? 'Delivered' : 'Picked up', 'cancelled' => 'Cancelled'][$tracked->stage()] }}</x-ui.badge>
         @else <x-ui.badge color="danger">{{ $online->state === \App\Enums\OnlineOrderState::Rejected ? 'Rejected' : 'Not answered' }}</x-ui.badge><div class="text-muted fs-12">{{ $online->close_reason }}</div> @endif
     </td>
     <td class="text-wrap">

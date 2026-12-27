@@ -46,9 +46,9 @@ class TrackedOrder
             'placed' => 'Order sent',
             'accepted' => 'Order confirmed',
             'preparing' => 'We are making your food',
-            'ready' => $delivery ? 'Your food is ready to go' : 'Ready to collect',
+            'ready' => $delivery ? 'Your food is ready to go' : 'Ready to pick up',
             'out' => 'On its way',
-            'done' => $delivery ? 'Delivered' : 'Collected',
+            'done' => $delivery ? 'Delivered' : 'Picked up',
             default => 'Order cancelled',
         };
     }
@@ -74,7 +74,7 @@ class TrackedOrder
     {
         $delivery = $this->online->isDelivery();
         $names = ['placed' => 'Sent', 'accepted' => 'Confirmed', 'preparing' => 'Cooking', 'ready' => 'Ready']
-            + ($delivery ? ['out' => 'On its way', 'done' => 'Delivered'] : ['done' => 'Collected']);
+            + ($delivery ? ['out' => 'On its way', 'done' => 'Delivered'] : ['done' => 'Picked up']);
         $reached = array_search($this->stage(), array_keys($names), true);
 
         return array_map(fn (string $name, int $i) => [$name, $reached !== false && $i <= $reached], array_values($names), array_keys(array_keys($names)));
@@ -86,7 +86,7 @@ class TrackedOrder
         if ($online->payment_method !== 'card') {
             $paid = $online->order && $online->order->payment_status !== PaymentStatus::Unpaid;
 
-            return $paid ? 'Paid' : ($online->isDelivery() ? 'Pay when it arrives' : 'Pay when you collect');
+            return $paid ? 'Paid' : ($online->isDelivery() ? 'Pay when it arrives' : 'Pay when you pick up');
         }
 
         return match (true) {

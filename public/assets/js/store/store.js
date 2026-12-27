@@ -264,7 +264,7 @@
           if (!entry.isIntersecting) return;
           this.active = Number(entry.target.dataset.category);
           const tab = this.$root.querySelector(`[data-tab="${this.active}"]`);
-          tab?.parentElement.scrollTo({ left: tab.offsetLeft - 40, behavior: 'smooth' });
+          tab?.parentElement.scrollTo({ left: tab.offsetLeft - tab.parentElement.firstElementChild.offsetLeft - 40, behavior: 'smooth' });
         }), { rootMargin: '-25% 0px -65%' });
         sections.forEach((section) => this.observer.observe(section));
         this.openPending?.();

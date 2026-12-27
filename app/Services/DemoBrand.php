@@ -35,6 +35,7 @@ class DemoBrand
         set_time_limit(600);
         ignore_user_abort(true);
         $mailer = config('mail.default');
+        $clock = Carbon::getTestNow();
 
         try {
             // If anything goes wrong the old demo is still there.
@@ -58,7 +59,7 @@ class DemoBrand
                 }
             }
         } finally {
-            Carbon::setTestNow();
+            Carbon::setTestNow($clock);
             config(['mail.default' => $mailer]);
             $lock->release();
         }

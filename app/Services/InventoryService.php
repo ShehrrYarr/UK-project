@@ -278,12 +278,14 @@ class InventoryService
         ?string $notes = null,
         ?string $unitCost = null,
     ): StockMovement {
-        $stock = $this->lockStock($shopId, $ingredientId);
+        // Tenant-scoped, so another tenant's ingredient is rejected here.
+        $ingredient = Ingredient::findOrFail($ingredientId);
+        $stock = $this->lockStock($shopId, $ingredientId, $ingredient);
         $stock->quantity = bcadd($stock->quantity, $change, self::SCALE);
 
         // Only a shop's stock may go below zero; the warehouse cannot send what it lacks.
         if ($shopId === null && bccomp($stock->quantity, '0', self::SCALE) < 0) {
-            throw new InsufficientStockException([Ingredient::findOrFail($ingredientId)->name]);
+            throw new InsufficientStockException([$ingredient->name]);
         }
 
         $stock->save();
@@ -294,7 +296,7 @@ class InventoryService
             'type' => $type,
             'quantity_change' => $change,
             'balance_after' => $stock->quantity,
-            'unit_cost' => $unitCost ?? Ingredient::whereKey($ingredientId)->value('cost_per_unit'),
+            'unit_cost' => $unitCost ?? $ingredient->cost_per_unit,
             'reference_type' => $reference?->getMorphClass(),
             'reference_id' => $reference?->getKey(),
             'notes' => $notes,
@@ -317,10 +319,10 @@ class InventoryService
         }
     }
 
-    private function lockStock(?int $shopId, int $ingredientId): WarehouseStock|ShopStock
+    private function lockStock(?int $shopId, int $ingredientId, ?Ingredient $ingredient = null): WarehouseStock|ShopStock
     {
         // findOrFail is tenant-scoped, so another tenant's ingredient is rejected here.
-        $ingredient = Ingredient::findOrFail($ingredientId);
+        $ingredient ??= Ingredient::findOrFail($ingredientId);
         $keys = ['ingredient_id' => $ingredientId] + ($shopId === null ? [] : ['shop_id' => $shopId]);
         $query = $shopId === null ? WarehouseStock::query() : ShopStock::query();
 

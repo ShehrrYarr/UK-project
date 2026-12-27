@@ -2,23 +2,33 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PurchaseStatus;
+use App\Enums\TransferStatus;
 use App\Enums\UserRole;
 use App\Mail\OrderUpdate;
 use App\Models\Customer;
+use App\Models\Ingredient;
 use App\Models\Integration;
 use App\Models\MenuItem;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\PurchaseItem;
 use App\Models\Shop;
+use App\Models\ShopStock;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
 use App\Models\Storefront;
 use App\Models\Tenant;
 use App\Models\Till;
 use App\Models\User;
+use App\Models\WarehouseStock;
 use App\Payments\GatewayFactory;
 use App\Payments\SimulatedGateway;
 use App\Services\DemoBrand;
 use App\Services\TenantProvisioner;
 use App\Support\DemoLogins;
 use Database\Seeders\DemoSeeder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -225,6 +235,7 @@ class DemoTest extends TestCase
             foreach (DemoLogins::ALL as $login) {
                 $this->assertTrue($login['pin'] === null || password_verify($login['pin'], User::firstWhere('email', $login['email'])->pin_code));
             }
+            $this->assertEverythingIsConnected();
             MenuItem::query()->update(['name' => 'Broken by a visitor']);
 
             return Order::count();
@@ -244,6 +255,49 @@ class DemoTest extends TestCase
         $this->assertSame(0, DB::table('orders')->where('tenant_id', $first->id)->count());
         $this->assertSame($before, $rows());
         Mail::assertNotSent(OrderUpdate::class);
+    }
+
+    /** What a visitor sees on one screen has to agree with the others. */
+    private function assertEverythingIsConnected(): void
+    {
+        $shops = Shop::orderBy('id')->get();
+        foreach ($shops as $shop) {
+            $items = MenuItem::with('recipes')->where('shop_id', $shop->id)->get();
+            $this->assertGreaterThanOrEqual(50, $items->where('type', 'item')->count());
+            $this->assertSame([], $items->whereNull('image_path')->pluck('name')->all(), 'Without a photo');
+            $sold = OrderItem::where('shop_id', $shop->id)->distinct()->pluck('menu_item_id');
+            $this->assertSame([], $items->whereNotIn('id', $sold)->pluck('name')->all(), "Never sold in {$shop->name}");
+        }
+
+        // Stock is what the history says, in the shops and in the warehouse, and nothing went below zero.
+        $history = StockMovement::groupBy('shop_id', 'ingredient_id')->selectRaw('shop_id, ingredient_id, sum(quantity_change) as total')->toBase()->get()
+            ->mapWithKeys(fn ($row) => ["{$row->shop_id}-{$row->ingredient_id}" => (float) $row->total]);
+        $stocks = ShopStock::all()->concat(WarehouseStock::all());
+        $this->assertSame($history->count(), $stocks->count());
+        foreach ($stocks as $stock) {
+            $this->assertSame((float) $stock->quantity, $history[($stock instanceof ShopStock ? $stock->shop_id : '')."-{$stock->ingredient_id}"]);
+            $this->assertGreaterThanOrEqual(0, (float) $stock->quantity);
+        }
+        // Movements were recorded in the order they happened, so each page of the history reads correctly.
+        $times = StockMovement::whereNotNull('shop_id')->orderBy('id')->pluck('created_at')->map->timestamp->all();
+        $this->assertSame(collect($times)->sort()->values()->all(), $times);
+
+        // Every ingredient was bought from a supplier, and what ran low has been asked for.
+        $bought = PurchaseItem::whereHas('purchase', fn ($query) => $query->where('status', PurchaseStatus::Received))->distinct()->pluck('ingredient_id');
+        $this->assertSame([], Ingredient::whereNotIn('id', $bought)->pluck('name')->all());
+        $low = fn (Collection $stocks) => $stocks->load('ingredient')->filter(fn ($stock) => $stock->quantity <= $stock->ingredient->low_stock_threshold)->pluck('ingredient_id')->sort()->values()->all();
+        foreach ([TransferStatus::Dispatched, TransferStatus::Pending] as $i => $status) {
+            $transfer = StockTransfer::with('items')->where('status', $status)->sole();
+            $this->assertSame($shops[$i]->id, $transfer->shop_id);
+            $this->assertNotEmpty($transfer->items);
+            $this->assertSame($low(ShopStock::where('shop_id', $transfer->shop_id)->get()), $transfer->items->pluck('ingredient_id')->sort()->values()->all());
+        }
+        foreach ($transfer->items as $line) { // Manchester's request can be approved as it stands
+            $this->assertGreaterThanOrEqual((float) $line->quantity, (float) WarehouseStock::where('ingredient_id', $line->ingredient_id)->value('quantity'));
+        }
+        $ordered = PurchaseItem::whereHas('purchase', fn ($query) => $query->where('status', PurchaseStatus::Draft))->pluck('ingredient_id')->sort()->values()->all();
+        $this->assertNotEmpty($ordered);
+        $this->assertSame($low(WarehouseStock::all()), $ordered);
     }
 
     public function test_reset_keeps_the_old_demo_when_it_fails_and_never_replaces_a_real_brand(): void

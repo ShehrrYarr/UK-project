@@ -58,7 +58,7 @@ The front page explains the system and lets visitors log in to a demo brand. Set
 php artisan usfms:demo
 ```
 
-The same button (now **Reset demo**) and command put it back to how it started. Nothing resets by itself, so do it before an important demonstration, and every week or so: the sample sales are from the days before the last reset. It takes up to a minute and never touches other brands.
+The same button (now **Reset demo**) and command put it back to how it started. Nothing resets by itself, so do it before an important demonstration, and every week or so: the sample sales are from the six days before the last reset, and that day up to the reset. For the best first impression, reset it in the afternoon. It takes up to a minute and never touches other brands.
 
 It is safe to run beside real brands. The demo always uses pretend card payments and couriers, sends no emails or texts, does not store payment keys, and its shared logins cannot be changed. To take the demo offline, suspend the brand on the Tenants page.
 
@@ -84,6 +84,7 @@ server {
             include fastcgi_params;
             fastcgi_param SCRIPT_FILENAME $request_filename;
             fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+            fastcgi_read_timeout 180s; # resetting the demo takes longer than other pages
         }
     }
 

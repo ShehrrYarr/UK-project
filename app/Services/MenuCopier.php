@@ -48,16 +48,16 @@ class MenuCopier
             }
 
             $items = MenuItem::with(['recipes', 'modifierGroups', 'comboSlots.options', 'taxRate'])->where('shop_id', $from->id)->get();
-            $copies = [];
+            // Rows that nothing else points at are saved together, because a menu can have hundreds of them.
+            $row = ['tenant_id' => $to->tenant_id, 'shop_id' => $to->id, 'created_at' => now(), 'updated_at' => now()];
+            $copies = $recipes = $options = [];
             foreach ($items as $item) {
                 $copy = MenuItem::create([
                     'shop_id' => $to->id, 'category_id' => $categories[$item->category_id], 'tax_rate_id' => $this->taxRateFor($item->taxRate, $to),
                 ] + $item->only(['type', 'name', 'sku', 'description', 'image_path', 'price_eat_in', 'price_takeaway', 'price_online', 'is_online', 'is_featured', 'sort_order', 'is_active']));
                 $copies[$item->id] = $copy->id;
 
-                foreach ($item->recipes as $line) {
-                    MenuItemRecipe::create(['shop_id' => $to->id, 'menu_item_id' => $copy->id] + $line->only(['ingredient_id', 'quantity_required']));
-                }
+                $recipes[] = $item->recipes->map(fn ($line) => $row + ['menu_item_id' => $copy->id] + $line->only(['ingredient_id', 'quantity_required']))->all();
                 foreach ($item->modifierGroups as $group) {
                     $copy->modifierGroups()->attach($groups[$group->id], ['tenant_id' => $to->tenant_id, 'shop_id' => $to->id, 'sort_order' => $group->pivot->sort_order]);
                 }
@@ -69,12 +69,14 @@ class MenuCopier
                     $newSlot = ComboSlot::create(['shop_id' => $to->id, 'menu_item_id' => $copies[$item->id]] + $slot->only(['name', 'quantity', 'sort_order']));
                     foreach ($slot->options as $option) {
                         if (isset($copies[$option->menu_item_id])) {
-                            ComboSlotOption::create(['shop_id' => $to->id, 'combo_slot_id' => $newSlot->id, 'menu_item_id' => $copies[$option->menu_item_id]]
-                                + $option->only(['upcharge', 'is_default', 'sort_order']));
+                            $options[] = $row + ['combo_slot_id' => $newSlot->id, 'menu_item_id' => $copies[$option->menu_item_id]] + $option->only(['upcharge', 'is_default', 'sort_order']);
                         }
                     }
                 }
             }
+
+            MenuItemRecipe::insert(array_merge(...$recipes));
+            ComboSlotOption::insert($options);
 
             return count($copies);
         }));

@@ -159,6 +159,8 @@ Agreed with the owner on 27 December 2026.
 - Every demo login opens with one click, and its email, password and till PIN are shown. The GOD Mode login is not on the page and cannot be opened this way.
 - No prices. Visitors ask on WhatsApp, through a shaking button at the bottom right with a message already written. The number is in `.env` (`WHATSAPP_NUMBER`), not in the code.
 - The owner resets the demo by hand: "Reset demo" on the Tenants page, or `php artisan usfms:demo`. If a reset fails, the old demo stays as it was.
+- The demo sells 58 dishes and 5 meals made from 65 ingredients bought from 7 suppliers, all listed in `database/seeders/DemoMenu.php`. `DemoMenuTest` checks that everything connects. There is no pork or alcohol.
+- A reset replays a week of trading through the real services, in time order: buying, deliveries to the shops, till and online sales, a midweek delivery at new prices, wastage and a refund. It ends with today's sales so far. The open transfers and draft purchases ask for what actually ran low.
 - The demo brand is marked `is_demo` in `tenants`. On any server it uses pretend card payments and couriers, sends no messages and refuses real keys. Real brands never get any of this.
 - Visitors can change everything in the demo except the email, password, PIN, role and status of the shared logins (`App\Support\DemoLogins`). A till used by one visitor can be taken over by the next.
 - One browser holds one staff login at a time. The page tells visitors to use a phone or a private window to watch two staff screens at once.

@@ -33,7 +33,7 @@ php artisan storage:link
 php artisan serve
 ```
 
-`--seed` adds a demo brand at `/burger-craft-uk`. Every demo password is `password`. The front page at `/` opens each of these logins with one click, except the platform owner's.
+`--seed` adds a demo brand at `/burger-craft-uk`. It has 2 shops, 63 products with recipes, 65 ingredients from 7 suppliers, and a week of purchases, deliveries and sales. Every demo password is `password`. The front page at `/` opens each of these logins with one click, except the platform owner's.
 
 To undo everything visitors changed in the demo, press **Reset demo** on the Tenants page in GOD Mode, or run `php artisan usfms:demo`. Other brands are not touched.
 

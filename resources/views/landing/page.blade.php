@@ -210,6 +210,34 @@
 
             <div class="guide">
                 <div>
+                    <h2>Follow a can of cola through the stock</h2>
+                    <p>The demo shop has a week of buying, deliveries and sales behind it, and cola is running low everywhere.</p>
+                    <p class="muted">Every dish works like this, down to the lettuce in a burger.</p>
+                </div>
+                <ol class="steps">
+                    <li><div>
+                        <h3>Receive the delivery in Camden</h3>
+                        <p>The dashboard lists <b>Cola Can</b> under Low stock, and a delivery is on its way. Press Receive stock, then Receive. Check the amounts and press Receive stock.</p>
+                        <x-landing.open role="manager" label="Open as Shop Admin" />
+                    </div></li>
+                    <li><div>
+                        <h3>Sell one</h3>
+                        <p>Open <b>POS</b> in the same tab, choose a till and sell a Soft Drink Can. In <b>Shop stock</b>, the History tab now shows the delivery and the sale.</p>
+                    </div></li>
+                    <li><div>
+                        <h3>Send some to Manchester</h3>
+                        <p>As the Super Admin, open <b>Transfers</b>. Manchester has asked for cola too. Open the request and press Dispatch, and the cans leave the warehouse.</p>
+                        <x-landing.open role="owner" label="Open as Super Admin" />
+                    </div></li>
+                    <li><div>
+                        <h3>Buy more</h3>
+                        <p>Open <b>Purchases</b>. The draft for Refresh Drinks Wholesale is ready, with its packs, prices and VAT. Press Receive stock, and the warehouse fills up again.</p>
+                    </div></li>
+                </ol>
+            </div>
+
+            <div class="guide">
+                <div>
                     <h2>Then try the rest</h2>
                     <p>These stand on their own, so do them in any order.</p>
                 </div>

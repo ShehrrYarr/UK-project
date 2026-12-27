@@ -62,8 +62,8 @@ new #[Title('Shop dashboard')] class extends Component
         </div>
         <div class="col-xl-4">
             <x-ui.table title="Best sellers, last 7 days" :rows="$top" empty="No sales yet.">
-                <x-slot:head><th>Item</th><th class="text-end">Sold</th></x-slot:head>
-                @foreach ($top as $row) <tr><td>{{ $row->item_name }}</td><td class="text-end">{{ $row->quantity }}</td></tr> @endforeach
+                <x-slot:head><th>Item</th><th class="text-end">Sold</th><th class="text-end">Sales</th></x-slot:head>
+                @foreach ($top as $row) <tr><td>{{ $row->item_name }}</td><td class="text-end">{{ $row->quantity }}</td><td class="text-end">{{ money($row->gross) }}</td></tr> @endforeach
             </x-ui.table>
             <x-ui.table title="Open shifts" :rows="$shifts" empty="No till is open.">
                 <x-slot:head><th>Till</th><th>Opened</th></x-slot:head>

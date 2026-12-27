@@ -19,20 +19,6 @@ use Illuminate\Support\Facades\Storage;
 /** Opens the demo brand's storefront. Safe to run again on an existing demo database. */
 class DemoStorefrontSeeder extends Seeder
 {
-    /** Dish => [photo, featured] */
-    private const PHOTOS = [
-        'Classic Zinger Burger' => ['item-chicken-burger', true],
-        'Double Cheese Smash Burger' => ['item-smash-burger', true],
-        'Peri-Peri Chicken Wrap' => ['item-wrap', true],
-        'Fries' => ['item-fries', false],
-        'Loaded Fries' => ['item-loaded-fries', true],
-        'Chicken Bites' => ['item-chicken-bites', true],
-        'Soft Drink Can' => ['item-cola', false],
-        'Lemonade Can' => ['item-lemonade', false],
-        'Still Water' => ['item-water', false],
-        'Burger Meal' => ['burger-meal', true],
-    ];
-
     public function run(TenantContext $context): void
     {
         $tenant = Tenant::where('slug', 'burger-craft-uk')->firstOrFail();
@@ -41,10 +27,10 @@ class DemoStorefrontSeeder extends Seeder
 
     private function open(): void
     {
-        foreach (self::PHOTOS as $name => [$photo, $featured]) {
+        foreach (DemoMenu::photos() as $name => $photo) {
             $path = "menu/demo/{$photo}.jpg";
             Storage::disk('public')->put($path, file_get_contents(public_path("assets/images/store/{$photo}.jpg")));
-            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $path, 'is_featured' => $featured]);
+            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $path, 'is_featured' => in_array($name, DemoMenu::FEATURED, true)]);
         }
 
         $this->shop('CAM', 51.541552, -0.145694, 'distance');
@@ -62,7 +48,7 @@ class DemoStorefrontSeeder extends Seeder
         if (! $storefront->published_at) {
             $storefront->update(['is_live' => true, 'content' => [
                 'about_title' => 'Smashed to order since 2019',
-                'about_text' => "We press fresh British beef onto a very hot grill and serve it straight away. The buns are baked every morning and the chips are cut in the shop.\n\nTwo shops, one short menu, done properly.",
+                'about_text' => "We press fresh British beef onto a very hot grill and serve it straight away. The buns come from a local bakery and the fries are cooked to order.\n\nBeef, chicken, fish and veggie burgers, wraps, salads and proper milkshakes, in Camden and Manchester.",
                 'offers' => [['title' => '10% off your first order', 'text' => 'On orders over £10, collection or delivery.', 'code' => 'WELCOME10']],
                 'instagram' => 'https://www.instagram.com/', 'facebook' => 'https://www.facebook.com/',
             ]]);

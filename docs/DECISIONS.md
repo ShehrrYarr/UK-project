@@ -238,3 +238,48 @@ Phases: 1. API (done). 2. The app without screens: prices, storage, sending, pri
 - **A token belongs to a device, not to a person** (`devices` table). It decides the brand and the shop, so a request cannot name another one. Only the hash of the token is stored.
 - **A device stops working when the manager who signed it in is deactivated or loses the shop**, as strict as a website login. Sales already taken stay on the device and are sent after another manager signs in.
 - **Later apps** add their name to `Device::APPS` and their routes to `routes/api.php`. A token only opens the routes of its own app. Laravel Sanctum was not used, because its tokens know nothing about brands and shops.
+
+## Fryline Kitchen, the kitchen screen app (Phase 20)
+
+Agreed with the owner on 28 December 2026. What was decided for all apps under Fryline POS also holds here.
+
+| Area | Decision |
+|---|---|
+| Devices | Android tablets lying wide, and Android phones held upright, each with its own layout. No TV with a remote control |
+| Screens | Every screen shows all orders of the shop. No stations for grill, fryer or drinks. A shop can use several screens |
+| Steps | New, Preparing, Ready, Served, with one big button per order. After a tap, Undo shows for a few seconds. Orders can also be moved back later. No ticking off single dishes |
+| Collection screen for customers | Not in version 1 |
+| PIN | None. A manager signs the device in once. Signing it out needs a manager's email and password |
+| Colours | As on the website: amber after half of the shop's preparation time, red once it has passed |
+| Sound | Rings every few seconds while an order is under New. Mute lasts until the next new order |
+| Cancelled orders | Stay in red with "do not make" and a different sound until someone taps OK, which clears them from every screen. Refunded dishes are crossed out |
+| Offline | Orders stay on the screen under a red bar. Taps are kept on the device and sent later. If the order was moved elsewhere meanwhile, the newer state wins |
+| Printing | Not in version 1 |
+| Look | The theme of Fryline POS |
+| Code | Its own folder and Git repository, `USFMS\Kitchen`, next to `POS` |
+| Distribution | An APK file installed directly. Play Store later |
+| Extras in version 1 | A list that adds up all dishes still to cook, and a switch between columns and one grid. No setting for the text size |
+
+Phases: 1. API and the list of kitchen screens (done). 2. The app (done). 3. A full check on Android (done on an Amazon Fire tablet with a till order and a website order). 4. The store link, the same for every app (done).
+
+Not tested yet: scanning the QR code with the camera by hand, a real phone (its layout was checked on the tablet), and a second make of tablet. Before the first shop gets the app it needs its own signing key.
+
+### The server side
+
+- **`KitchenService` holds the steps** for the website's kitchen screen and the app, so they cannot differ.
+- **A kitchen screen is linked to a shop only.** It has no till, so a Shop Admin sees and disconnects it under Tills and settings, Kitchen screens.
+- **`orders.cancel_seen_at`** remembers that someone in the kitchen pressed OK on a cancelled order. The website's kitchen screen does not use it: there, a cancelled order still disappears.
+- **Online orders reach the kitchen only once the shop has accepted them.** Accepting stays with the till and the website.
+- The app gets no prices, phone numbers or addresses.
+
+### The app
+
+- **The store link comes first**, as for every app (see above). A manager with one shop gets it at once, others pick from a list. The main screen shows the brand's logo and name with the shop's name; a phone held upright has room for the shop's name only.
+- **Taps are stored first, shown at once and sent in order.** Each says which status the screen showed, so a repeated or late tap changes nothing.
+- **A second tap within 0.6 seconds is ignored.** After a tap the next order slides under the finger, and a double tap would start that one too.
+- **The layout follows the shape of the screen** instead of forcing one direction: wide screens show the three columns side by side, narrow ones show one at a time.
+- **Mute covers every order that is on the screen at that moment.** Moving one of them back to New makes no noise; undoing a Start by mistake without Mute does.
+- **Served orders** of the last hour (up to 8) are behind a button and can be moved back to Ready.
+- **Meals count as the dishes in them** in the list of dishes to cook. Extras and removed ingredients are not split out there.
+- **A disconnected screen hides the orders** at its next request, within a few seconds, and asks for a new sign-in, with the reason. A screen without a connection keeps showing its last orders until then.
+- **"Ready" tells an online customer straight away**, by email or text, as on the website. Undo corrects the tracking page but cannot call the message back.

@@ -158,7 +158,7 @@ class PosApiTest extends TestCase
         $this->login(['email' => $this->cashier->email])->assertForbidden()->assertJsonPath('reason', 'no_access');
         $this->login(['email' => $this->makeUser(UserRole::Kitchen, $this->shop)->email])->assertForbidden();
         $this->login(['brand' => 'nobody'])->assertNotFound()->assertJsonPath('reason', 'unknown_brand');
-        $this->login(['app' => 'kitchen'])->assertUnprocessable();
+        $this->login(['app' => 'toaster'])->assertUnprocessable();
         $this->login(['device_id' => 'tablet'])->assertUnprocessable();
 
         // The same person does not exist in another brand.

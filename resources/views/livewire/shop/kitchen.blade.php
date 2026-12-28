@@ -1,24 +1,17 @@
 <?php
 
-use App\Enums\{OrderStatus, OrderType};
+use App\Enums\OrderStatus;
 use App\Models\Order;
-use App\Services\RefundService;
+use App\Services\{KitchenService, RefundService};
 use App\Tenancy\TenantContext;
-use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 new #[Title('Kitchen')] class extends Component
 {
-    /** The order each step moves through. */
-    private const STEPS = [OrderStatus::Pending, OrderStatus::Preparing, OrderStatus::Ready, OrderStatus::Completed];
-
-    public function with(TenantContext $context): array
+    public function with(TenantContext $context, KitchenService $kitchen): array
     {
-        $orders = Order::with(['items', 'refunds', 'online'])
-            ->where(fn ($q) => $q->whereIn('status', [OrderStatus::Pending, OrderStatus::Preparing, OrderStatus::Ready])
-                ->orWhere(fn ($q) => $q->where('status', OrderStatus::Completed)->where('completed_at', '>=', now()->subHour())))
-            ->orderBy('placed_at')->orderBy('id')->get();
+        $orders = $kitchen->orders();
 
         return [
             'columns' => [
@@ -34,17 +27,9 @@ new #[Title('Kitchen')] class extends Component
     }
 
     /** $from is what the screen showed, so two screens tapping at once move an order only one step. */
-    public function move(int $id, string $from, int $by): void
+    public function move(KitchenService $kitchen, int $id, string $from, int $by): void
     {
-        DB::transaction(function () use ($id, $from, $by) {
-            $order = Order::lockForUpdate()->findOrFail($id);
-            $step = array_search($order->status, self::STEPS, true);
-            $to = $step === false ? null : (self::STEPS[$step + ($by > 0 ? 1 : -1)] ?? null);
-            if ($to === null || $order->status->value !== $from) {
-                return;
-            }
-            $order->update(['status' => $to, 'completed_at' => $to === OrderStatus::Completed ? now() : null]);
-        });
+        $kitchen->move($id, $from, $by);
     }
 }; ?>
 

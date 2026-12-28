@@ -33,6 +33,7 @@ class Order extends ShopModel
             'stock_deducted_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'cancel_seen_at' => 'datetime',
         ];
     }
 

@@ -258,7 +258,9 @@ Agreed with the owner on 28 December 2026. What was decided for all apps under F
 | Distribution | An APK file installed directly. Play Store later |
 | Extras in version 1 | A list that adds up all dishes still to cook, and a switch between columns and one grid. No setting for the text size |
 
-Phases: 1. API and the list of kitchen screens (done). 2. The app (done). 3. A full check on Android (done on an Amazon Fire tablet with a till order and a website order). 4. The store link, the same for every app.
+Phases: 1. API and the list of kitchen screens (done). 2. The app (done). 3. A full check on Android (done on an Amazon Fire tablet with a till order and a website order). 4. The store link, the same for every app (done).
+
+Not tested yet: scanning the QR code with the camera by hand, a real phone (its layout was checked on the tablet), and a second make of tablet. Before the first shop gets the app it needs its own signing key.
 
 ### The server side
 

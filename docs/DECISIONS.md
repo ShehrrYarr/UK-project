@@ -180,6 +180,23 @@ Agreed with the owner on 27 December 2026.
 - Visitors can change everything in the demo except the email, password, PIN, role and status of the shared logins (`App\Support\DemoLogins`). A till used by one visitor can be taken over by the next.
 - One browser holds one staff login at a time. The page tells visitors to use a phone or a private window to watch two staff screens at once.
 
+## The store link, for every app
+
+Agreed with the owner on 28 December 2026. One app serves every brand, so it asks once where it belongs.
+
+| Area | Decision |
+|---|---|
+| Entering it | The link is typed or pasted, or scanned as a QR code from the shop's Tills and settings page |
+| What it names | The brand. A Shop Admin or Super Admin then signs in once, and that decides the shop: one shop is taken automatically, several are shown as a list. The same goes for a shop's only free till |
+| Changing it | Not possible after the first successful sign-in, also not after signing out. Another brand needs a new installation. Before that, "Wrong store?" goes back to the link |
+| Look | The brand's name and logo are on the sign-in, lock and main screens. The colours are the same for every brand |
+
+- **The link is the only address an app knows.** It asks `/app.json` there for the API ([API.md](API.md)), so the same APK works for every server, a subfolder and a brand's own domain.
+- **The API must be on the same website as the link**, and use HTTPS. Otherwise a wrong answer could send a manager's password to somebody else.
+- **The QR code holds only the link**, no password or token, so a photo of it gives nobody access.
+- **Removing an app deletes sales it has not sent.** The till says so wherever it shows how many are waiting.
+- The code is drawn on our own server (`App\Support\QrCode`), with the `bacon/bacon-qr-code` package.
+
 ## Fryline POS, the till app (Phase 19)
 
 Agreed with the owner on 28 December 2026. Four apps are planned (customers, kitchen, kiosk and till); the till comes first.
@@ -194,7 +211,7 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 | Cards | Separate card machine; the app only records "card" |
 | Offline | The same as the web till: paid sales, receipts, kitchen tickets and cashier PINs. Everything else needs a connection |
 | Online orders | Popup and sound while the app is open, with accept and reject. No push messages |
-| Sign-in | A Shop Admin or Super Admin signs in once and picks the shop and till. After that everyone uses a PIN |
+| Sign-in | A Shop Admin or Super Admin signs in once, after the store link (see above). After that everyone uses a PIN |
 | Web till | Both work for now. The web till will be switched off later, as separate work |
 | Name | Fryline POS |
 | Look | Copied from the owner's layout pictures of another till app: same layout and colours, with the brand's own name, pounds, and Eat In / Takeaway |

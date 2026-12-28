@@ -186,7 +186,7 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 
 | Area | Decision |
 |---|---|
-| Devices | Android tablets and Android phones, each with its own layout. No iPad for now |
+| Devices | Android tablets and phones, always landscape: there is no upright layout. No iPad version |
 | Built with | Expo with our own installable build, not the Expo Go app |
 | Code | Its own folder and Git repository, `USFMS\POS`, next to this project |
 | Printer | Not chosen. The app prints to 80mm ESC/POS printers on the shop's network, which covers most models. Printing is kept separate so other kinds can be added |
@@ -197,11 +197,20 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 | Sign-in | A Shop Admin or Super Admin signs in once and picks the shop and till. After that everyone uses a PIN |
 | Web till | Both work for now. The web till will be switched off later, as separate work |
 | Name | Fryline POS |
-| Look | From layout pictures the owner will share |
+| Look | Copied from the owner's layout pictures of another till app: same layout and colours, with the brand's own name, pounds, and Eat In / Takeaway |
+| Buttons left out | "Call In" (phone orders), "Custom Item" and "Price" from the pictures. They need changes on the server and in the reports, and may follow after version 1 |
 | Distribution | An APK file installed directly. Play Store later |
 | Version 1 | Everything the web till does, plus parking an order and a customer-facing total |
 
-Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done, tested on a PC against a local server). 3. Screens, from the owner's pictures, and the first build and check on Android. 4. Parking, customer total and a full test.
+Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done). 3. Screens for tablets and phones, and the first build on Android (done). 4. Parking an order, customer total and a full test.
+
+### The screens
+
+- **One landscape layout.** A phone on its side gets the same screens with smaller buttons, because it has the width of a tablet but only half the height. Android 16 and newer ignore this on tablets unless the app asks for the old behaviour, which it does. That stops working once the app targets Android 17 (API 37), so keep the target at 36 or add an upright layout first.
+- **Where the pictures and Fryline differ, Fryline's rules win.** "Reader: Discovering" became the till's connection, because there is no connected card reader. "Send" sends an Eat-In order to the kitchen unpaid, as "Pay later" does in the web till. "Call In" made room for "Orders".
+- **"Would you like to pay now" is not asked before every payment.** A paid order goes to the kitchen by itself, so it would only be an extra tap. The same question is asked before sending without payment, and before recording a card payment.
+- **The lock screen asks for the person and then the PIN**, because the server counts wrong PINs per person. The last person stays selected.
+- **Only a manager can sign out the device.** Otherwise a cashier could stop the till, and only a manager can start it again.
 
 ### The API
 

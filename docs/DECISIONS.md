@@ -241,3 +241,13 @@ Phases: 1. API and the list of kitchen screens (done). 2. The app. 3. A full che
 - **`orders.cancel_seen_at`** remembers that someone in the kitchen pressed OK on a cancelled order. The website's kitchen screen does not use it: there, a cancelled order still disappears.
 - **Online orders reach the kitchen only once the shop has accepted them.** Accepting stays with the till and the website.
 - The app gets no prices, phone numbers or addresses.
+
+### The app
+
+- **Taps are stored first, shown at once and sent in order.** Each says which status the screen showed, so a repeated or late tap changes nothing.
+- **A second tap within 0.6 seconds is ignored.** After a tap the next order slides under the finger, and a double tap would start that one too.
+- **The layout follows the shape of the screen** instead of forcing one direction: wide screens show the three columns side by side, narrow ones show one at a time.
+- **Served orders** of the last hour (up to 8) are behind a button and can be moved back to Ready.
+- **Meals count as the dishes in them** in the list of dishes to cook. Extras and removed ingredients are not split out there.
+- **A disconnected screen hides the orders** at its next request, within a few seconds, and asks for a new sign-in. A screen without a connection keeps showing its last orders until then.
+- **"Ready" tells an online customer straight away**, by email or text, as on the website. Undo corrects the tracking page but cannot call the message back.

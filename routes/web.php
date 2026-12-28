@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\StoreLinkController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoController;
 use App\Http\Controllers\OrderAlertsController;
@@ -36,6 +37,10 @@ Route::prefix('god')->name('god.')->group(function () {
         Route::post('logout', [SessionController::class, 'godLogout'])->name('logout');
     });
 });
+
+// The apps ask this about the store link the owner enters. Outside the group below, because it needs no session and
+// must answer on the platform as well once the brand has its own domain.
+Route::get('{tenant_slug}/app.json', StoreLinkController::class)->name('store-link')->withoutMiddleware('web')->middleware('throttle:60,1');
 
 // ---- Tenants: /{tenant_slug}/... ----
 Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {

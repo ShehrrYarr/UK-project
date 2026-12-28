@@ -2,6 +2,7 @@
 
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{Device, Shift, Till};
+use App\Support\QrCode;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ new #[Title('Tills and settings')] class extends Component
 
     public function with(TenantContext $context): array
     {
-        return ['screens' => $this->kitchenScreens($context)->orderBy('name')->get(), 'tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
+        return ['link' => rtrim($context->tenant()->address(), '/'), 'screens' => $this->kitchenScreens($context)->orderBy('name')->get(), 'tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
     }
 
     public function saveSettings(TenantContext $context): void
@@ -110,6 +111,19 @@ new #[Title('Tills and settings')] class extends Component
                     <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">Save</button>
                 </div>
             </form>
+            <div class="card" x-data="{ copied: false }">
+                <div class="card-header"><h5 class="card-title mb-0">Store link for the apps</h5></div>
+                <div class="card-body d-flex flex-wrap align-items-center gap-4">
+                    <div class="border rounded" style="width: 170px">{!! QrCode::svg($link, 'QR code with the store link') !!}</div>
+                    <div class="flex-grow-1" style="flex-basis: 220px">
+                        <p class="text-muted">The Fryline apps ask for this link the first time they are opened. Scan the code or type the link, then a Shop Admin signs in.</p>
+                        <div class="input-group">
+                            <input type="text" class="form-control" value="{{ $link }}" aria-label="Store link" readonly x-ref="link" x-on:focus="$el.select()">
+                            <button type="button" class="btn btn-light" x-on:click="$refs.link.select(); (navigator.clipboard?.writeText($refs.link.value) ?? Promise.reject()).catch(() => document.execCommand('copy')).then(() => { copied = true; setTimeout(() => copied = false, 2000) })" x-text="copied ? 'Copied' : 'Copy'">Copy</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
         <div class="col-xl-7">
             <x-ui.table title="Tills" :rows="$tills">

@@ -180,13 +180,30 @@ Agreed with the owner on 27 December 2026.
 - Visitors can change everything in the demo except the email, password, PIN, role and status of the shared logins (`App\Support\DemoLogins`). A till used by one visitor can be taken over by the next.
 - One browser holds one staff login at a time. The page tells visitors to use a phone or a private window to watch two staff screens at once.
 
+## The store link, for every app
+
+Agreed with the owner on 28 December 2026. One app serves every brand, so it asks once where it belongs.
+
+| Area | Decision |
+|---|---|
+| Entering it | The link is typed or pasted, or scanned as a QR code from the shop's Tills and settings page |
+| What it names | The brand. A Shop Admin or Super Admin then signs in once, and that decides the shop: one shop is taken automatically, several are shown as a list. The same goes for a shop's only free till |
+| Changing it | Not possible after the first successful sign-in, also not after signing out. Another brand needs a new installation. Before that, "Wrong store?" goes back to the link |
+| Look | The brand's name and logo are on the sign-in, lock and main screens. The colours are the same for every brand |
+
+- **The link is the only address an app knows.** It asks `/app.json` there for the API ([API.md](API.md)), so the same APK works for every server, a subfolder and a brand's own domain.
+- **The API must be on the same website as the link**, and use HTTPS. Otherwise a wrong answer could send a manager's password to somebody else.
+- **The QR code holds only the link**, no password or token, so a photo of it gives nobody access.
+- **Removing an app deletes sales it has not sent.** The till says so wherever it shows how many are waiting.
+- The code is drawn on our own server (`App\Support\QrCode`), with the `bacon/bacon-qr-code` package.
+
 ## Fryline POS, the till app (Phase 19)
 
 Agreed with the owner on 28 December 2026. Four apps are planned (customers, kitchen, kiosk and till); the till comes first.
 
 | Area | Decision |
 |---|---|
-| Devices | Android tablets and Android phones, each with its own layout. No iPad for now |
+| Devices | Android tablets and phones, always landscape: there is no upright layout. No iPad version |
 | Built with | Expo with our own installable build, not the Expo Go app |
 | Code | Its own folder and Git repository, `USFMS\POS`, next to this project |
 | Printer | Not chosen. The app prints to 80mm ESC/POS printers on the shop's network, which covers most models. Printing is kept separate so other kinds can be added |
@@ -194,14 +211,23 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 | Cards | Separate card machine; the app only records "card" |
 | Offline | The same as the web till: paid sales, receipts, kitchen tickets and cashier PINs. Everything else needs a connection |
 | Online orders | Popup and sound while the app is open, with accept and reject. No push messages |
-| Sign-in | A Shop Admin or Super Admin signs in once and picks the shop and till. After that everyone uses a PIN |
+| Sign-in | A Shop Admin or Super Admin signs in once, after the store link (see above). After that everyone uses a PIN |
 | Web till | Both work for now. The web till will be switched off later, as separate work |
 | Name | Fryline POS |
-| Look | From layout pictures the owner will share |
+| Look | Copied from the owner's layout pictures of another till app: same layout and colours, with the brand's own name, pounds, and Eat In / Takeaway |
+| Buttons left out | "Call In" (phone orders), "Custom Item" and "Price" from the pictures. They need changes on the server and in the reports, and may follow after version 1 |
 | Distribution | An APK file installed directly. Play Store later |
 | Version 1 | Everything the web till does, plus parking an order and a customer-facing total |
 
-Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done, tested on a PC against a local server). 3. Screens, from the owner's pictures, and the first build and check on Android. 4. Parking, customer total and a full test.
+Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done). 3. Screens for tablets and phones, and the first build on Android (done). 4. Parking an order, customer total and a full test.
+
+### The screens
+
+- **One landscape layout.** A phone on its side gets the same screens with smaller buttons, because it has the width of a tablet but only half the height. Android 16 and newer ignore this on tablets unless the app asks for the old behaviour, which it does. That stops working once the app targets Android 17 (API 37), so keep the target at 36 or add an upright layout first.
+- **Where the pictures and Fryline differ, Fryline's rules win.** "Reader: Discovering" became the till's connection, because there is no connected card reader. "Send" sends an Eat-In order to the kitchen unpaid, as "Pay later" does in the web till. "Call In" made room for "Orders".
+- **"Would you like to pay now" is not asked before every payment.** A paid order goes to the kitchen by itself, so it would only be an extra tap. The same question is asked before sending without payment, and before recording a card payment.
+- **The lock screen asks for the person and then the PIN**, because the server counts wrong PINs per person. The last person stays selected.
+- **Only a manager can sign out the device.** Otherwise a cashier could stop the till, and only a manager can start it again.
 
 ### The API
 
@@ -244,6 +270,7 @@ Phases: 1. API and the list of kitchen screens (done). 2. The app (done). 3. A f
 
 ### The app
 
+- **The store link comes first**, as for every app (see above). A manager with one shop gets it at once, others pick from a list. The main screen shows the brand's logo and name with the shop's name; a phone held upright has room for the shop's name only.
 - **Taps are stored first, shown at once and sent in order.** Each says which status the screen showed, so a repeated or late tap changes nothing.
 - **A second tap within 0.6 seconds is ignored.** After a tap the next order slides under the finger, and a double tap would start that one too.
 - **The layout follows the shape of the screen** instead of forcing one direction: wide screens show the three columns side by side, narrow ones show one at a time.

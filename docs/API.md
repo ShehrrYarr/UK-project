@@ -8,9 +8,25 @@ Version 1, for **Fryline POS** and **Fryline Kitchen**. The kiosk and customer a
 - The token decides the brand, the shop and `device_id`. If the app sends its own `device_id` with a sale, it is ignored.
 - The live server must use HTTPS. A token is as good as a key to the till.
 
+## The store link
+
+An app is not built for one server. The first time it is opened it asks for the brand's address on the website, typed or scanned as a QR code. `GET <store link>/app.json` needs no sign-in and says which brand and which API belong to it:
+
+```json
+{ "brand": { "name": "Burger Craft UK", "slug": "burger-craft-uk", "logo": "https://your-platform.co.uk/storage/logo.png" },
+  "api": "https://your-platform.co.uk/api/v1" }
+```
+
+- It works for `/slug` on the platform, for an install in a subfolder, and for a brand's own domain (`https://brand.co.uk/app.json`). `logo` is `null` when the brand has none.
+- An unknown brand is `404`, a suspended one `403` with `reason: suspended`. The limit is 60 requests a minute per internet address.
+- The app adds `https://` and removes `?`, `#` and the last `/`. When a deeper page such as `/burger-craft-uk/login` does not answer, it tries again without the last part.
+- **The app refuses an `api` on another website than the link**, because passwords are sent there. `www.` makes no difference. Plain `http` is only for test builds.
+- The brand's `slug` is what `POST /login` expects as `brand`. After the first successful sign-in the app keeps its store for good.
+- The QR code is on the shop's Tills and settings page. It holds only the link, and it is made on our own server.
+
 ## Signing in
 
-1. `POST /login` with `app` (`pos`), `brand` (the last part of the login address, such as `burger-craft-uk`), `email`, `password`, `device_id` (a UUID the app makes once and keeps) and `device_name`. Only a Shop Admin or Super Admin can do this. Answer: `token`, `brand`, `user`. The token is shown once; the server keeps only its hash.
+1. `POST /login` with `app` (`pos`), `brand` (the `slug` from the store link, such as `burger-craft-uk`), `email`, `password`, `device_id` (a UUID the app makes once and keeps) and `device_name`. Only a Shop Admin or Super Admin can do this. Answer: `token`, `brand`, `user`. The token is shown once; the server keeps only its hash.
 2. `GET /pos/shops` lists the shops this person may use, each with its `tills`. `taken` means another device has the till.
 3. `POST /pos/link` with `shop_id` and `till_id`. The device now belongs to that shop, and staff use their PIN.
 

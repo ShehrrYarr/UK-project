@@ -18,6 +18,8 @@ class OnlineOrder extends ShopModel
 
     public const REJECTED_MESSAGE = 'Order rejected. The customer is told, and any card payment is released.';
 
+    private const IN_PROGRESS_DAYS = 3;
+
     protected function casts(): array
     {
         return [
@@ -59,10 +61,13 @@ class OnlineOrder extends ShopModel
         return $this->courier !== null;
     }
 
-    /** Accepted, and not yet collected, delivered, cancelled or fully refunded. */
+    /**
+     * Accepted, and not yet collected, delivered, cancelled or fully refunded. An order nobody finished leaves
+     * the screens after a few days; without that limit, every refresh would go through all orders the shop ever had.
+     */
     public function scopeInProgress(Builder $query): void
     {
-        $query->where('state', OnlineOrderState::Accepted)->whereNull('delivered_at')
+        $query->where('state', OnlineOrderState::Accepted)->where('due_at', '>', now()->subDays(self::IN_PROGRESS_DAYS))->whereNull('delivered_at')
             ->whereHas('order', fn (Builder $q) => $q->where('status', '!=', OrderStatus::Cancelled)->where('payment_status', '!=', PaymentStatus::Refunded)
                 ->where(fn (Builder $q) => $q->where('order_source', OrderSource::Delivery)->orWhere('status', '!=', OrderStatus::Completed)));
     }

@@ -10,12 +10,14 @@ use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Purchase;
+use App\Models\Refund;
 use App\Models\Shop;
 use App\Models\StockTransfer;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Observers\RewardCustomer;
 use App\Observers\TellCustomer;
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -53,6 +55,11 @@ class AppServiceProvider extends ServiceProvider
 
         Order::observe([RewardCustomer::class, TellCustomer::class]);
         OnlineOrder::observe(TellCustomer::class);
+
+        // Open screens notice these at once.
+        Order::saved(fn (Order $order) => ShopPulse::changed($order->shop_id));
+        OnlineOrder::saved(fn (OnlineOrder $online) => ShopPulse::changed($online->shop_id));
+        Refund::created(fn (Refund $refund) => ShopPulse::changed($refund->shop_id));
 
         // Short names in the ledger, so renaming a class never breaks old rows.
         Relation::enforceMorphMap([

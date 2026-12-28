@@ -136,11 +136,12 @@ class DeliveryService
     public function tend(?int $shopId = null): void
     {
         // The server stopped in the middle of a booking. Trying again repeats the same one.
-        OnlineOrder::when($shopId, fn ($query) => $query->where('shop_id', $shopId))->where('courier_status', 'booking')->whereNull('courier_ref')
+        OnlineOrder::when($shopId, fn ($query) => $query->where('shop_id', $shopId))->whereNull('delivered_at')->whereNotNull('courier')
+            ->where('courier_status', 'booking')->whereNull('courier_ref')
             ->where('updated_at', '<', now()->subMinutes(2))->update(['courier' => null, 'courier_status' => null, 'courier_problem' => 'Booking the courier was interrupted. Please book again.']);
 
         $running = OnlineOrder::with(['shop', 'order'])->when($shopId, fn ($query) => $query->where('shop_id', $shopId))
-            ->whereNotNull('courier_ref')->whereNull('delivered_at')->where('updated_at', '<', now()->subMinute())->limit(20)->get();
+            ->whereNull('delivered_at')->whereNotNull('courier')->whereNotNull('courier_ref')->where('updated_at', '<', now()->subMinute())->limit(20)->get();
         foreach ($running as $online) {
             $online->touch();
             try {

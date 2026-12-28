@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Services\KitchenService;
 use App\Services\RefundService;
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class KitchenController extends Controller
             'brand' => ['name' => $context->tenant()->name, 'slug' => $context->tenant()->slug],
             'shop' => ['id' => $context->shopId(), 'name' => $context->shop()->name],
             'prep_minutes' => $context->shop()->prep_minutes,
+            'pulse' => ShopPulse::url($context->shopId()),
             'orders' => $orders->map(fn (Order $order) => $this->describe($order))->values(),
         ])->header('Cache-Control', 'no-store');
     }

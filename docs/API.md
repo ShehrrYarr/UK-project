@@ -37,11 +37,21 @@ A sign-in without a shop expires after an hour. After step 3 the token has no en
 - the person who signed it in is deactivated, loses the shop, or is no longer a Shop Admin or Super Admin
 - the shop is deactivated or the brand suspended
 
+## Knowing when something changed
+
+`pulse` is the address of a small file whose text changes whenever an order of that shop does. It needs no token.
+
+- Look at it every few seconds (kitchen 3, till 5 to 10) and ask for the orders only when the text is different, and once a minute anyway.
+- Read the file **before** asking for the orders, and remember its text only when that request worked. Then no change is missed.
+- If the file cannot be read but the server answers, ask for the orders every 10 seconds instead.
+
+An app that keeps asking for the orders every 3 or 10 seconds still works, but costs the server far more.
+
 ## Till
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /pos/bundle` | `?menu_hash=` of the menu the app has | Everything needed to sell offline: `menu`, `menu_hash`, `receipt`, `staff`, `till` with its open `shift` and `last_number`, `today`, `timezone`, `shop`, `brand`, `online_orders`, `reject_reasons`. `menu` is `null` when unchanged; `till` is `null` when it was deactivated |
+| `GET /pos/bundle` | `?menu_hash=` of the menu the app has | Everything needed to sell offline: `menu`, `menu_hash`, `receipt`, `staff`, `till` with its open `shift` and `last_number`, `today`, `timezone`, `shop`, `brand`, `online_orders`, `reject_reasons`, `pulse`. `menu` is `null` when unchanged; `till` is `null` when it was deactivated |
 | `POST /pos/pin` | `user_id`, `pin` | The person. Five wrong tries lock that person for five minutes |
 | `POST /pos/shifts` | `till_id`, `cashier_id`, `opening_cash` | `id`, `opened` |
 | `GET /pos/shifts/{id}` | | X report, or Z report once closed |
@@ -52,7 +62,7 @@ A sign-in without a shop expires after an hour. After step 3 the token has no en
 | `POST /pos/orders/{id}/pay` | `shift_id`, `cashier_id`, `payments` | The receipt |
 | `POST /pos/orders/{id}/refund` | `shift_id`, `cashier_id`, `manager_id`, `pin`, `items` (`id`, `quantity`), `method`, `reason`, `prepared` | The receipt |
 | `POST /pos/orders/{id}/cancel` | `cashier_id`, `manager_id`, `pin`, `reason`, `prepared` | The receipt |
-| `GET /pos/online-orders` | | Orders that need an answer, and automatic ones nobody has seen. Ask every 10 seconds |
+| `GET /pos/online-orders` | | Orders that need an answer, and automatic ones nobody has seen. Ask when `pulse` changed, see below |
 | `POST /pos/online-orders/{id}/accept` | `cashier_id`, `minutes` (5 to 240) | `message`, `type` |
 | `POST /pos/online-orders/{id}/reject` | `cashier_id`, `reason` | `message`, `type` |
 | `POST /pos/online-orders/{id}/seen` | | Stops an automatically accepted order ringing on every screen |
@@ -86,7 +96,7 @@ The token stops working for the same reasons as a till's, except that a Shop Adm
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /kitchen/orders` | | `now`, `timezone`, `brand`, `shop`, `prep_minutes` and `orders`. Ask every 3 seconds |
+| `GET /kitchen/orders` | | `now`, `timezone`, `brand`, `shop`, `prep_minutes`, `pulse` and `orders`. Ask when `pulse` changed, see below |
 | `POST /kitchen/orders/{id}/move` | `from` (the status the screen showed), `by` (`1` or `-1`) | The order as it is now |
 | `POST /kitchen/orders/{id}/seen` | | Takes a cancelled order off every screen |
 

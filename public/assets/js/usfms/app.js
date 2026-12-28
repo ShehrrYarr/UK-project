@@ -54,6 +54,36 @@
     return true;
   };
 
+  // ---- Screens that are open all day ----
+  // Every shop has a small file that changes whenever its orders do (App\Support\ShopPulse). Looking at it costs the
+  // server almost nothing, so the orders themselves are only asked for when it is different, and once a minute.
+  // files() gives the addresses. A refresh that fails is tried again on the next look.
+  window.usfms.watchOrders = (files, refresh, every) => {
+    let seen = null;
+    let last = Date.now();
+    let busy = false;
+    const read = async (url) => {
+      const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000) });
+      return response.ok ? response.text() : null;
+    };
+    const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const parts = await Promise.all(files().map(read));
+        const now = parts.length && !parts.includes(null) ? parts.join() : null;
+        if ((now !== null && now !== seen) || Date.now() - last >= (now === null ? 10000 : 60000)) {
+          last = Date.now();
+          await refresh();
+          seen = now;
+        }
+      } catch { /* no connection: looked at again shortly */ } finally {
+        busy = false;
+      }
+    }, every);
+    return () => clearInterval(timer);
+  };
+
   // ---- Modals (Bootstrap) ----
   const modal = (id) => {
     const el = document.getElementById(id);
@@ -200,7 +230,11 @@
     // elements that Livewire ignores: a refresh that lands after leaving the page would
     // otherwise evaluate Alpine expressions whose component no longer exists.
     // x-data must read the same on every refresh, or Alpine starts over and never sees a newer order.
-    Alpine.data('kitchen', (minutes, rings = true) => ({
+    Alpine.data('freshOrders', (file, every) => ({
+      init() { this.stop = window.usfms.watchOrders(() => [file], () => this.$wire.$refresh(), every); },
+      destroy() { this.stop(); },
+    }));
+    Alpine.data('kitchen', (minutes, rings, file, every, action = '$refresh') => ({
       offset: 0, // the screen's own clock may be wrong
       sound: rings && localStorage.getItem('usfms-kitchen:sound') !== '0',
       latest: null,
@@ -208,13 +242,14 @@
       init() {
         this.offset = this.$root.dataset.now - Date.now();
         this.latest = Number(this.$root.dataset.latest);
+        this.stop = window.usfms.watchOrders(() => [file], () => this.$wire[action](), every);
         this.timer = setInterval(() => {
           this.$root.querySelectorAll('[data-placed]').forEach((el) => this.show(el));
           const latest = Number(this.$root.dataset.latest);
           if (latest > this.latest) { this.latest = latest; if (this.sound) this.beep(); }
         }, 1000);
       },
-      destroy() { clearInterval(this.timer); },
+      destroy() { clearInterval(this.timer); this.stop(); },
       toggleSound() {
         this.sound = !this.sound;
         localStorage.setItem('usfms-kitchen:sound', this.sound ? '1' : '0');
@@ -251,9 +286,11 @@
       top: 0,
       dragged: false,
       timers: [],
+      pulses: [],
       init() {
         this.load();
-        this.timers = [setInterval(() => this.load(), 10000), setInterval(() => { this.now = Date.now(); }, 1000), setInterval(() => this.ring(), 4000)];
+        this.stop = window.usfms.watchOrders(() => this.pulses, async () => { if (await this.load() === false) throw new Error('not loaded'); }, 5000);
+        this.timers = [setInterval(() => { this.now = Date.now(); }, 1000), setInterval(() => this.ring(), 4000)];
         this.resize = new ResizeObserver(() => this.place());
         this.resize.observe(this.$root);
         this.onResize = () => this.place();
@@ -266,6 +303,7 @@
         window.addEventListener('storage', this.onStorage);
       },
       destroy() {
+        this.stop();
         this.timers.forEach(clearInterval);
         this.resize.disconnect();
         window.removeEventListener('resize', this.onResize);
@@ -294,7 +332,8 @@
         this.loading = true;
         this.stale = false;
         try {
-          const { csrf, orders } = await this.request();
+          const { csrf, orders, pulses } = await this.request();
+          this.pulses = pulses;
           const known = this.all.map((order) => order.id);
           this.csrf = csrf;
           if (this.stale) return;
@@ -307,7 +346,8 @@
           if (this.hidden.length && !this.shrunk) this.open(); // a new order opens it for all of them
           if (orders.some((order) => !known.includes(order.id))) this.ring();
         } catch (error) {
-          if ([401, 403].includes(error.status)) this.all = []; // logged out
+          if (![401, 403].includes(error.status)) return false;
+          this.all = []; // logged out
         } finally {
           this.loading = false;
           if (this.stale) this.load();

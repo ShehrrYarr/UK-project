@@ -20,6 +20,7 @@ use App\Payments\GatewayFactory;
 use App\Payments\PaymentFailed;
 use App\Payments\PaymentGateway;
 use App\Support\Decimal;
+use App\Support\ShopPulse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -359,6 +360,7 @@ class OnlineOrderService
 
         if ($closed) {
             // The update above skips model events.
+            ShopPulse::changed($online->shop_id);
             $this->messages->later($online->id);
             $this->loyalty->giveBack($online);
         }

@@ -6,6 +6,7 @@ use App\Models\OnlineOrder;
 use App\Models\Shop;
 use App\Services\OnlineOrderService;
 use App\Support\OnlineOrderAlerts;
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class OrderAlertsController extends Controller
         return response()->json([
             // The till can be open for days, or come from the offline copy, so its own token may be old.
             'csrf' => csrf_token(),
+            'pulses' => $shops->keys()->map(ShopPulse::path(...)),
             'orders' => OnlineOrderAlerts::waiting($shops->keys())->map(fn (OnlineOrder $online) => OnlineOrderAlerts::describe($online, $shops->count() > 1 ? $shops[$online->shop_id]->name : null)),
         ]);
     }

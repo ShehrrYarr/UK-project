@@ -20,6 +20,7 @@ use App\Services\ShiftService;
 use App\Services\StaffPin;
 use App\Support\Decimal;
 use App\Support\Receipt;
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,8 @@ use Illuminate\View\View;
 /** The till's JSON API. Tenant, shop and role checks happen in the route middleware. */
 class PosController extends Controller
 {
+    private const ORDERS_SHOWN = 50;
+
     protected Shop $shop;
 
     public function __construct(protected TenantContext $context, protected ShiftService $shifts) {}
@@ -144,14 +147,15 @@ class PosController extends Controller
     public function orders(Request $request): JsonResponse
     {
         $search = addcslashes((string) $request->query('q', ''), '%_\\');
-        $orders = Order::with(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online'])
-            ->when($search === '', fn ($query) => $query->where(fn ($query) => $query->where('business_date', now(tenant_timezone())->toDateString())
-                // An unpaid order stays in the list until someone deals with it.
-                ->orWhere(fn ($query) => $query->where('payment_status', PaymentStatus::Unpaid)->where('status', '!=', OrderStatus::Cancelled))))
-            ->when($search !== '', fn ($query) => $query->where('order_no', 'like', "%{$search}%"))
-            ->orderByRaw("payment_status = 'unpaid' and status <> 'cancelled' desc")->latest('placed_at')->limit(50)->get();
+        $find = fn () => Order::with(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online'])
+            ->when($search !== '', fn ($query) => $query->where('order_no', 'like', "%{$search}%"))->latest('placed_at')->limit(self::ORDERS_SHOWN);
 
-        return response()->json($orders->map(Receipt::for(...)));
+        // An unpaid order stays at the top until someone deals with it. Two searches, because one for "today or unpaid" reads every order the shop ever had.
+        $unpaid = $find()->where('payment_status', PaymentStatus::Unpaid)->where('status', '!=', OrderStatus::Cancelled)->get();
+        $others = $find()->where(fn ($query) => $query->where('payment_status', '!=', PaymentStatus::Unpaid)->orWhere('status', OrderStatus::Cancelled))
+            ->when($search === '', fn ($query) => $query->where('business_date', now(tenant_timezone())->toDateString()))->get();
+
+        return response()->json($unpaid->concat($others)->take(self::ORDERS_SHOWN)->map(Receipt::for(...))->values());
     }
 
     /** Online orders that still need an answer, so the till can call someone over. */
@@ -159,7 +163,7 @@ class PosController extends Controller
     {
         $waiting = OnlineOrder::where('state', OnlineOrderState::Placed)->where('accept_by', '>', now());
 
-        return response()->json(['count' => $waiting->count(), 'latest' => (int) $waiting->max('id')]);
+        return response()->json(['count' => $waiting->count(), 'latest' => (int) $waiting->max('id'), 'pulse' => ShopPulse::path($this->shop->id)]);
     }
 
     public function placeOrder(Request $request, OrderService $orders): JsonResponse

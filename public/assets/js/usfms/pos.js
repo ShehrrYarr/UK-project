@@ -116,9 +116,11 @@
         await this.countWaiting();
         this.sync();
         this.checkOnline();
+        this.stop = window.usfms.watchOrders(() => (this.pulse ? [this.pulse] : []), () => this.checkOnline(), 15000);
         this.keepForOffline();
       },
       destroy() {
+        this.stop?.();
         this.timers.forEach(clearInterval);
         window.removeEventListener('online', this.goOnline);
         window.removeEventListener('offline', this.goOffline);
@@ -126,11 +128,13 @@
       // Online orders waiting for someone to accept them.
       online_waiting: 0,
       online_latest: null,
+      pulse: null,
       async checkOnline() {
         if (!this.$root.dataset.online || !this.online || this.loggedOut) return;
         try {
-          const { count, latest } = await this.api('GET', '/online', null, { retry: false });
+          const { count, latest, pulse } = await this.api('GET', '/online', null, { retry: false });
           this.online_waiting = count;
+          this.pulse = pulse;
           if (latest > (this.online_latest ?? 0) && count && !document.getElementById('order-alerts')) toast('A new online order is waiting.', 'info');
           this.online_latest = Math.max(latest, this.online_latest ?? 0);
         } catch { /* checked again shortly */ }
@@ -138,7 +142,6 @@
       ticks: 0,
       async tick() {
         this.ticks += 1;
-        this.checkOnline();
         if (this.waiting.length) await this.sync();
         // Every minute, or at once while offline to notice the connection returning.
         if (this.ticks % 4 === 0 || !this.online) await this.refresh();

@@ -8,6 +8,7 @@ use App\Models\Till;
 use App\Services\MenuCatalog;
 use App\Services\OnlineOrderService;
 use App\Support\OnlineOrderAlerts;
+use App\Support\ShopPulse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -35,6 +36,7 @@ class PosController extends WebPosController
             'brand' => ['name' => $tenant->name, 'slug' => $tenant->slug],
             'online_orders' => $this->shop->online_enabled && $tenant->hasOnlineOrdering(),
             'reject_reasons' => OnlineOrder::REJECT_REASONS,
+            'pulse' => ShopPulse::url($this->shop->id),
         ])->header('Cache-Control', 'no-store');
     }
 

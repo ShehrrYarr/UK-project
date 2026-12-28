@@ -119,7 +119,7 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
 - **New order popup:** Shop Admins and cashiers get it on every page, for the shops they work in; the Super Admin, kitchen and
   drivers do not. It can be dragged and shrunk, and rings every 4 seconds until the order is accepted or rejected, or someone
   presses Mute, which lasts until the next new order. Automatically accepted orders ring until one person presses OK
-  (`online_orders.seen_at`). It asks the server every 10 seconds with plain requests, so it can never reload the till.
+  (`online_orders.seen_at`). It uses plain requests, so it can never reload the till.
 - `php artisan online:tend` closes orders that ran out of time and repeats card payments that were interrupted.
   The live server must run `php artisan schedule:run` every minute.
 - Without Stripe keys, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
@@ -238,6 +238,38 @@ Phases: 1. API (done). 2. The app without screens: prices, storage, sending, pri
 - **A token belongs to a device, not to a person** (`devices` table). It decides the brand and the shop, so a request cannot name another one. Only the hash of the token is stored.
 - **A device stops working when the manager who signed it in is deactivated or loses the shop**, as strict as a website login. Sales already taken stay on the device and are sent after another manager signs in.
 - **Later apps** add their name to `Device::APPS` and their routes to `routes/api.php`. A token only opens the routes of its own app. Laravel Sanctum was not used, because its tokens know nothing about brands and shops.
+
+## Many brands at once (Phase 22)
+
+The goal is 30 brands with 4 shops each and about 200 orders a day per shop: 24,000 orders a day, 8.8 million a year.
+Orders older than 2 years are to be archived; that is a separate project and not built yet.
+
+- **Every search on a big table must stay inside one shop or brand and a short time.** An index does not help a search that means
+  "everything this shop ever had, minus the finished ones". Check a new one with `EXPLAIN`: the rows read may grow with one day's
+  orders, never with the shop's history.
+- **Indexes and the screens they are for:**
+
+| Table | Index | For |
+|---|---|---|
+| `orders` | `shop_id, status, completed_at` | Kitchen, orders in progress |
+| `orders` | `shop_id, cancelled_at` | Cancelled orders on the kitchen app |
+| `orders` | `shop_id, payment_status, placed_at` | Unpaid orders at the till, payment filter |
+| `orders` | `tenant_id, business_date, shop_id` | Dashboards and reports |
+| `orders` | `tenant_id, review_reason` | Sales to check |
+| `online_orders` | `shop_id, state, due_at` | Order popup, online orders and drivers |
+| `online_orders` | `shop_id, placed_at` | Today's earlier online orders |
+| `online_orders` | `tenant_id, delivered_at` | Driver tips in reports |
+| `online_orders` | `payment_state, updated_at` and `delivered_at, courier` | The every-minute check |
+| `refunds` | `tenant_id, created_at` | Refunds in reports |
+
+- **Reports name the shop as well as the order** when they read order lines and payments. With the order alone, the database reads
+  everything the brand ever sold.
+- **An online order nobody finished leaves the live screens 3 days after it was due.** It stays under Orders and in the reports.
+- **Screens that are open all day look at a small file** (`ShopPulse`, `storage/app/public/pulse`), which changes when an order does.
+  Only then do they ask for the orders, and once a minute in any case. The web server answers for that file without PHP. Its name
+  cannot be guessed and it holds a random word, so it tells an outsider nothing. An update that skips model events must call
+  `ShopPulse::changed()` itself.
+- **Searching an order number still reads all orders of the shop**, because staff type any part of it. It is a rare action.
 
 ## Fryline Kitchen, the kitchen screen app (Phase 20)
 

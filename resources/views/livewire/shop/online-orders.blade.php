@@ -6,7 +6,7 @@ use App\Exceptions\PosException;
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{OnlineOrder, Order, User};
 use App\Services\{DeliveryService, OnlineOrderService};
-use App\Support\Receipt;
+use App\Support\{Receipt, ShopPulse};
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\{Locked, Title};
@@ -49,6 +49,7 @@ new #[Title('Online orders')] class extends Component
 
         return [
             'shop' => $context->shop(),
+            'pulse' => ShopPulse::path($context->shopId()),
             'waiting' => $waiting,
             'active' => OnlineOrder::with(['order', 'driver'])->inProgress()->orderBy('due_at')->get(),
             'drivers' => User::where('role', UserRole::Driver)->where('is_active', true)->whereHas('shops', fn ($q) => $q->whereKey($context->shop()->id))->orderBy('name')->pluck('name', 'id'),
@@ -152,7 +153,7 @@ new #[Title('Online orders')] class extends Component
     }
 }; ?>
 
-<div wire:poll.5s.keep-alive="check" x-data="kitchen({{ $shop->accept_minutes }}, {{ $rings ? 'true' : 'false' }})" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
+<div x-data="kitchen({{ $shop->accept_minutes }}, {{ $rings ? 'true' : 'false' }}, @js($pulse), 5000, 'check')" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
     <x-ui.header title="Online orders" parent="Service">
         @if ($rings) <span wire:ignore><button type="button" class="btn" x-bind:class="sound ? 'btn-primary' : 'btn-light'" x-on:click="toggleSound()"><i class="me-1" x-bind:class="sound ? 'ri-volume-up-line' : 'ri-volume-mute-line'"></i><span x-text="sound ? 'Sound on' : 'Sound off'"></span></button></span> @endif
     </x-ui.header>

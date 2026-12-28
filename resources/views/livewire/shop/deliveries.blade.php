@@ -4,6 +4,8 @@ use App\Exceptions\PosException;
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\OnlineOrder;
 use App\Services\DeliveryService;
+use App\Support\ShopPulse;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
@@ -13,11 +15,12 @@ new #[Title('Deliveries')] class extends Component
 {
     use InteractsWithUi;
 
-    public function with(): array
+    public function with(TenantContext $context): array
     {
         $done = OnlineOrder::where('driver_id', Auth::guard('web')->id())->where('delivered_at', '>=', now(tenant_timezone())->startOfDay()->utc());
 
         return [
+            'pulse' => ShopPulse::path($context->shopId()),
             'deliveries' => OnlineOrder::with(['order', 'shop', 'driver'])->where('driver_id', Auth::guard('web')->id())->inProgress()->orderBy('due_at')->get(),
             'done' => (clone $done)->count(), 'tips' => (string) (clone $done)->where('tip_refunded', false)->sum('tip_amount'),
         ];
@@ -43,7 +46,7 @@ new #[Title('Deliveries')] class extends Component
     }
 }; ?>
 
-<div wire:poll.10s>
+<div x-data="freshOrders(@js($pulse), 5000)">
     <x-ui.header title="Your deliveries" />
     <div class="alert alert-danger" wire:offline>No connection. New deliveries will not appear until it returns.</div>
     <div class="row g-3">

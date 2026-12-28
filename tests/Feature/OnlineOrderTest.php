@@ -223,7 +223,7 @@ class OnlineOrderTest extends TestCase
         $url = "/grill-house/shops/{$this->shop->id}/online-orders";
         $this->actingAs($this->makeUser(UserRole::Kitchen, $this->shop))->get($url)->assertForbidden();
         $this->actingAs($this->admin)->get($url)->assertOk()->assertSee('Sam Example')->assertSee('1 High Street');
-        $this->getJson("/grill-house/shops/{$this->shop->id}/pos/online")->assertExactJson(['count' => 1, 'latest' => $online->id]);
+        $this->getJson("/grill-house/shops/{$this->shop->id}/pos/online")->assertOk()->assertJson(['count' => 1, 'latest' => $online->id]);
 
         $this->context()->set($this->tenant, $this->shop);
         $board = Volt::test('shop.online-orders')->set("minutes.{$online->id}", 30)->call('accept', $online->id)->assertDispatched('toast');

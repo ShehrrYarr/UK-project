@@ -20,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
@@ -76,9 +77,9 @@ class ReportService
     /** @param  Builder<Order>  $ids  a query that selects order ids */
     public function vatFor(Builder $ids): Collection
     {
-        $items = OrderItem::whereIn('order_id', $ids)->where('type', '!=', 'combo')->groupBy('tax_rate')
+        $items = $this->of(OrderItem::query(), $ids)->where('type', '!=', 'combo')->groupBy('tax_rate')
             ->selectRaw('tax_rate as rate, sum(net_amount) as net, sum(vat_amount) as vat, sum(line_total) as gross')->toBase()->get();
-        $fees = OrderFee::whereIn('order_id', $ids)->groupBy('tax_rate')
+        $fees = $this->of(OrderFee::query(), $ids)->groupBy('tax_rate')
             ->selectRaw('tax_rate as rate, sum(net_amount) as net, sum(vat_amount) as vat, sum(total_amount) as gross')->toBase()->get();
 
         return $items->concat($fees)->groupBy('rate')->sortKeysDesc()->map(fn (Collection $rows, string $rate) => (object) [
@@ -98,7 +99,7 @@ class ReportService
 
     public function payments(string $from, string $to, ?int $shopId = null): Collection
     {
-        return Payment::whereIn('order_id', $this->orders($from, $to, $shopId)->select('orders.id'))->groupBy('method')
+        return $this->of(Payment::query(), $this->orders($from, $to, $shopId)->select('orders.id'))->groupBy('method')
             ->selectRaw('method, count(*) as count, sum(amount) as total')->orderBy('method')->toBase()->get();
     }
 
@@ -123,7 +124,7 @@ class ReportService
 
     public function topItems(string $from, string $to, ?int $shopId = null, int $limit = 10): Collection
     {
-        return OrderItem::whereIn('order_id', $this->orders($from, $to, $shopId)->select('orders.id'))->whereNull('parent_id')
+        return $this->of(OrderItem::query(), $this->orders($from, $to, $shopId)->select('orders.id'))->whereNull('parent_id')
             ->groupBy('item_name')->selectRaw('item_name, sum(quantity) as quantity, sum(line_total) as gross')
             ->orderByDesc('gross')->limit($limit)->toBase()->get();
     }
@@ -187,6 +188,21 @@ class ReportService
     private function orders(string $from, string $to, ?int $shopId = null): Builder
     {
         return Order::countsAsSale()->whereBetween('business_date', [$from, $to])->when($shopId, $this->inShop($shopId, 'orders.'));
+    }
+
+    /**
+     * Rows that belong to these orders. Naming the shop as well lets the database go from each order straight to its
+     * rows; with the order alone it reads everything the brand ever sold.
+     *
+     * @template T of Model
+     *
+     * @param  Builder<T>  $rows
+     * @param  Builder<Order>  $ids
+     * @return Builder<T>
+     */
+    private function of(Builder $rows, Builder $ids): Builder
+    {
+        return $rows->whereIn('order_id', (clone $ids)->whereColumn('orders.shop_id', $rows->qualifyColumn('shop_id')));
     }
 
     private function inShop(?int $shopId, string $table = ''): Closure

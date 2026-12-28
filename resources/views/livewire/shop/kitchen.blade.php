@@ -3,6 +3,7 @@
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Services\{KitchenService, RefundService};
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
@@ -23,6 +24,7 @@ new #[Title('Kitchen')] class extends Component
             'refunded' => $orders->mapWithKeys(fn (Order $order) => [$order->id => $order->refunds->isEmpty() ? [] : RefundService::refundedQuantities($order)]),
             'latest' => (int) $orders->max('id'),
             'minutes' => $context->shop()->prep_minutes,
+            'pulse' => ShopPulse::path($context->shopId()),
         ];
     }
 
@@ -33,7 +35,7 @@ new #[Title('Kitchen')] class extends Component
     }
 }; ?>
 
-<div wire:poll.3s.keep-alive x-data="kitchen({{ $minutes }})" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
+<div x-data="kitchen({{ $minutes }}, true, @js($pulse), 3000)" data-now="{{ now()->getTimestampMs() }}" data-latest="{{ $latest }}">
     <x-ui.header title="Kitchen" parent="Service">
         <span wire:ignore><button type="button" class="btn btn-lg" x-bind:class="sound ? 'btn-primary' : 'btn-light'" x-on:click="toggleSound()"><i class="me-1" x-bind:class="sound ? 'ri-volume-up-line' : 'ri-volume-mute-line'"></i><span x-text="sound ? 'Sound on' : 'Sound off'"></span></button></span>
     </x-ui.header>

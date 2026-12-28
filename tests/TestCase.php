@@ -16,6 +16,9 @@ abstract class TestCase extends BaseTestCase
 
         parent::setUp();
 
+        // Orders write a small public file (ShopPulse), which must not end up between the real uploads.
+        config(['filesystems.disks.public.root' => sys_get_temp_dir().'/usfms-tests-'.getmypid()]);
+
         // Midday in the UK, so "25 minutes ago" is never yesterday's business.
         $this->travelTo(now('Europe/London')->setTime(12, 0)->utc());
     }

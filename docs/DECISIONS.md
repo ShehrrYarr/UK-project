@@ -217,9 +217,10 @@ Agreed with the owner on 28 December 2026. Four apps are planned (customers, kit
 | Look | Copied from the owner's layout pictures of another till app: same layout and colours, with the brand's own name, pounds, and Eat In / Takeaway |
 | Buttons left out | "Call In" (phone orders), "Custom Item" and "Price" from the pictures. They need changes on the server and in the reports, and may follow after version 1 |
 | Distribution | An APK file installed directly. Play Store later |
-| Version 1 | Everything the web till does, plus parking an order and a customer-facing total |
+| Version 1 | Everything the web till does, plus parking an order |
+| Customer-facing total | Planned at first, then left out by the owner for now. Possible ways: turn the tablet round, a second screen, or a second device |
 
-Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done). 3. Screens for tablets and phones, and the first build on Android (done). 4. Parking an order, customer total and a full test.
+Phases: 1. API (done). 2. The app without screens: prices, storage, sending, printing (done). 3. Screens for tablets and phones, and the first build on Android (done). 4. Parking an order and a full test.
 
 ### The screens
 
@@ -228,6 +229,7 @@ Phases: 1. API (done). 2. The app without screens: prices, storage, sending, pri
 - **"Would you like to pay now" is not asked before every payment.** A paid order goes to the kitchen by itself, so it would only be an extra tap. The same question is asked before sending without payment, and before recording a card payment.
 - **The lock screen asks for the person and then the PIN**, because the server counts wrong PINs per person. The last person stays selected.
 - **Only a manager can sign out the device.** Otherwise a cashier could stop the till, and only a manager can start it again.
+- **A parked order is a basket, not a sale.** It stays on that device, also after a restart, and neither the kitchen nor the reports know about it. It may have a name. Picking one up parks the order on the screen, so nothing gets lost. Prices are the ones of the moment it is picked up, and dishes no longer on the menu are taken out with a message. Closing the shift says how many are left but does not stop.
 
 ### The API
 

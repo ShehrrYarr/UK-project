@@ -14,6 +14,7 @@ class Device extends TenantModel
     /** The apps that can sign in, and who may set each one up. */
     public const APPS = [
         'pos' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
+        'kitchen' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
     ];
 
     /** Time to choose a shop after signing in. */

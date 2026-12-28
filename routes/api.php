@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,5 +33,19 @@ Route::prefix('pos')->group(function () {
         Route::post('online-orders/{online}/accept', 'acceptOnline');
         Route::post('online-orders/{online}/reject', 'rejectOnline');
         Route::post('online-orders/{online}/seen', 'seenOnline');
+    });
+});
+
+// ---- Fryline Kitchen ----
+Route::prefix('kitchen')->group(function () {
+    Route::middleware('device:kitchen,setup')->controller(DeviceController::class)->group(function () {
+        Route::get('shops', 'shopNames');
+        Route::post('link', 'linkShop');
+    });
+
+    Route::middleware('device:kitchen')->controller(KitchenController::class)->whereNumber('order')->group(function () {
+        Route::get('orders', 'orders');
+        Route::post('orders/{order}/move', 'move');
+        Route::post('orders/{order}/seen', 'seen');
     });
 });

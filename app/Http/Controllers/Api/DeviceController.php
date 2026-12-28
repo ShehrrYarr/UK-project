@@ -87,10 +87,7 @@ class DeviceController extends Controller
         if ($device->shop_id !== null) {
             throw new PosException('This device already has a till. Sign out to choose another one.', 'already_linked', 409);
         }
-        $shop = Shop::findOrFail($data['shop_id']);
-        if (! $shop->is_active || ! $device->user->canAccessShop($shop)) {
-            throw new PosException('You have no access to this shop.', 'no_access', 403);
-        }
+        $shop = $this->shopFor($device, $data['shop_id']);
         $this->context->setShop($shop);
         DB::transaction(function () use ($data, $device, $shop) {
             Till::link($data['till_id'], $device->uuid, takeOver: $this->context->tenant()->is_demo);
@@ -98,6 +95,35 @@ class DeviceController extends Controller
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    /** For an app that works in a shop without a till: only the shops. */
+    public function shopNames(Request $request): JsonResponse
+    {
+        return response()->json($this->device($request)->user->accessibleShops()->map(fn (Shop $shop) => ['id' => $shop->id, 'name' => $shop->name])->values());
+    }
+
+    public function linkShop(Request $request): JsonResponse
+    {
+        $data = $request->validate(['shop_id' => 'required|integer']);
+        $device = $this->device($request);
+        if ($device->shop_id !== null) {
+            throw new PosException('This device already has a shop. Sign out to choose another one.', 'already_linked', 409);
+        }
+        $device->update(['shop_id' => $this->shopFor($device, $data['shop_id'])->id]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** The shop a device is being set up for, if the person who signed it in may use it. */
+    private function shopFor(Device $device, int $id): Shop
+    {
+        $shop = Shop::findOrFail($id);
+        if (! $shop->is_active || ! $device->user->canAccessShop($shop)) {
+            throw new PosException('You have no access to this shop.', 'no_access', 403);
+        }
+
+        return $shop;
     }
 
     private function device(Request $request): Device

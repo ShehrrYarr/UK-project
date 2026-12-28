@@ -3,6 +3,7 @@
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{Device, Shift, Till};
 use App\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
@@ -25,9 +26,9 @@ new #[Title('Tills and settings')] class extends Component
         $this->settings['receipt_footer'] ??= '';
     }
 
-    public function with(): array
+    public function with(TenantContext $context): array
     {
-        return ['tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
+        return ['screens' => $this->kitchenScreens($context)->orderBy('name')->get(), 'tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
     }
 
     public function saveSettings(TenantContext $context): void
@@ -79,6 +80,19 @@ new #[Title('Tills and settings')] class extends Component
         Till::findOrFail($id)->update(['device_id' => null]);
         $this->toast('The till can now be opened on another device.');
     }
+
+    /** Signs a Fryline Kitchen device out, for example one that was lost. */
+    public function disconnect(TenantContext $context, int $id): void
+    {
+        $this->kitchenScreens($context)->findOrFail($id)->update(['revoked_at' => now()]);
+        $this->toast('The kitchen screen is disconnected.');
+    }
+
+    /** Devices belong to a brand, so the shop has to be named here. */
+    private function kitchenScreens(TenantContext $context): Builder
+    {
+        return Device::signedIn()->where('app', 'kitchen')->where('shop_id', $context->shopId());
+    }
 }; ?>
 
 <div>
@@ -120,6 +134,16 @@ new #[Title('Tills and settings')] class extends Component
                             @endif
                             <x-ui.action icon="ri-pencil-line" label="Edit" wire:click="edit({{ $row->id }})" />
                         </td>
+                    </tr>
+                @endforeach
+            </x-ui.table>
+            <x-ui.table title="Kitchen screens" :rows="$screens" empty="No device uses the Fryline Kitchen app in this shop.">
+                <x-slot:head><th>Device</th><th>Last seen</th><th></th></x-slot:head>
+                @foreach ($screens as $screen)
+                    <tr wire:key="screen-{{ $screen->id }}">
+                        <td class="fw-medium">{{ $screen->name }}<div class="text-muted fs-12 fw-normal">Fryline Kitchen{{ $screen->app_version ? " {$screen->app_version}" : '' }}</div></td>
+                        <td>{{ local_time($screen->last_seen_at) }}</td>
+                        <td class="text-end"><x-ui.action icon="ri-link-unlink" color="warning" label="Disconnect" x-on:click="$confirm('This device stops showing orders at once. A manager has to sign it in again to use it.', () => $wire.disconnect({{ $screen->id }}), { button: 'Disconnect' })" /></td>
                     </tr>
                 @endforeach
             </x-ui.table>

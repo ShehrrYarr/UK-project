@@ -1,6 +1,6 @@
 # API for the apps
 
-Version 1, for **Fryline POS**. The kitchen, kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
+Version 1, for **Fryline POS** and **Fryline Kitchen**. The kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
 
 - Send and accept JSON. Send `Accept: application/json`.
 - After signing in, send `Authorization: Bearer <token>` and `X-App-Version: 1.0.0` with every request.
@@ -58,6 +58,27 @@ A sign-in without a shop expires after an hour. After step 3 the token has no en
 - When there was no answer, send it again with `offline: true` and the original `placed_at`. It is then never refused because of a new menu, missing stock or a closed shift; differences are marked for the Shop Admin to review.
 - `payments: []` is a pay-later order: Eat-In only, online only, and only if the shop allows it.
 - `OrderPricer` calculates the price again. The app must use the same rules as `public/assets/js/usfms/pricing.js`.
+
+## Kitchen (Fryline Kitchen)
+
+Sign in with `app: kitchen` at `POST /login`, as above. A kitchen screen has no till, so steps 2 and 3 are:
+
+2. `GET /kitchen/shops` lists the shops (`id`, `name`) this person may use.
+3. `POST /kitchen/link` with `shop_id`. Several screens can work in one shop.
+
+The token stops working for the same reasons as a till's, except that a Shop Admin disconnects the screen under Tills and settings, Kitchen screens.
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /kitchen/orders` | | `now`, `timezone`, `brand`, `shop`, `prep_minutes` and `orders`. Ask every 3 seconds |
+| `POST /kitchen/orders/{id}/move` | `from` (the status the screen showed), `by` (`1` or `-1`) | The order as it is now |
+| `POST /kitchen/orders/{id}/seen` | | Takes a cancelled order off every screen |
+
+- `orders` holds everything `pending`, `preparing` and `ready`, the last 8 `completed` ones of the past hour, and `cancelled` ones of the past 12 hours that nobody has confirmed with `seen`.
+- An order moves only when its status is still `from`. Otherwise nothing changes and the answer shows the newer status, so **sending the same move again is safe**, and two screens move an order only one step.
+- An order has `id`, `order_no`, `status`, `type` (`Eat-In`, `Takeaway`, `Pickup`, `Delivery`), `placed_at`, `completed_at`, `cancel_reason`, `unpaid`, `paper_ticket`, `notes`, `online` (`name`, `delivery`, `due_at`, or `null`) and `items`.
+- An item has `id`, `name`, `quantity` as ordered, `refunded` (how many of those are cancelled), `modifiers` (`name`, `remove`), `notes`, `allergens` and `parts`, the dishes of a meal. The `quantity` of a part is for one meal.
+- `now` is the server's clock. Use it for timers, because the clock of a tablet may be wrong.
 
 ## Errors
 

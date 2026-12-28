@@ -232,7 +232,7 @@ Agreed with the owner on 28 December 2026. What was decided for all apps under F
 | Distribution | An APK file installed directly. Play Store later |
 | Extras in version 1 | A list that adds up all dishes still to cook, and a switch between columns and one grid. No setting for the text size |
 
-Phases: 1. API and the list of kitchen screens (done). 2. The app. 3. A full check on Android.
+Phases: 1. API and the list of kitchen screens (done). 2. The app (done). 3. A full check on Android (done on an Amazon Fire tablet with a till order and a website order). 4. The store link, the same for every app.
 
 ### The server side
 
@@ -247,7 +247,8 @@ Phases: 1. API and the list of kitchen screens (done). 2. The app. 3. A full che
 - **Taps are stored first, shown at once and sent in order.** Each says which status the screen showed, so a repeated or late tap changes nothing.
 - **A second tap within 0.6 seconds is ignored.** After a tap the next order slides under the finger, and a double tap would start that one too.
 - **The layout follows the shape of the screen** instead of forcing one direction: wide screens show the three columns side by side, narrow ones show one at a time.
+- **Mute covers every order that is on the screen at that moment.** Moving one of them back to New makes no noise; undoing a Start by mistake without Mute does.
 - **Served orders** of the last hour (up to 8) are behind a button and can be moved back to Ready.
 - **Meals count as the dishes in them** in the list of dishes to cook. Extras and removed ingredients are not split out there.
-- **A disconnected screen hides the orders** at its next request, within a few seconds, and asks for a new sign-in. A screen without a connection keeps showing its last orders until then.
+- **A disconnected screen hides the orders** at its next request, within a few seconds, and asks for a new sign-in, with the reason. A screen without a connection keeps showing its last orders until then.
 - **"Ready" tells an online customer straight away**, by email or text, as on the website. Undo corrects the tracking page but cannot call the message back.

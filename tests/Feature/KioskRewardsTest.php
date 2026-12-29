@@ -62,7 +62,7 @@ class KioskRewardsTest extends TestCase
     {
         $this->promo(['for_whom' => 'once']);
         $this->api('POST', '/kiosk/price', $this->meal(['promo' => 'SAVE10']))->assertUnprocessable()->assertJsonPath('reason', 'promo')
-            ->assertJsonPath('message', 'Scan the code with your phone and sign in to use SAVE10.');
+            ->assertJsonPath('message', 'Sign in with your phone to use SAVE10.');
         $token = $this->signedIn($this->member());
         $this->ordered(['promo' => 'SAVE10', 'total' => 1080, 'customer' => $token]);
         $this->api('POST', '/kiosk/price', $this->meal(['promo' => 'SAVE10', 'customer' => $token]))->assertUnprocessable()->assertJsonPath('message', 'You have already used SAVE10.');

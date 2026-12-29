@@ -436,3 +436,20 @@ Agreed with the owner on 29 December 2026.
 | Added by us, agreed | A switch to hide a dish from the kiosk, for example alcohol, which needs an age check. Numbers K-0001 and up. Codes that are "once per customer" or "first order only" need the phone sign-in |
 
 Phases: 25. Orders, payment, settings and reports on the server. 26. Promo codes, points and signing in by phone. 27. The app. 28. A full check on the tablet.
+
+### How the kiosk works
+
+- **The website decides everything about money.** The app sends dishes and the total it shows. The website works the price out again, and refuses the order when the totals differ.
+- **An order for the counter waits at the till** as "waiting for payment" and is not in the kitchen, in the stock or in any report until a cashier takes the money. `kiosk:tend` runs every minute and cancels what nobody paid, so **the scheduler must run on the server**.
+- **A lost connection never charges twice.** Every order has its own code. The app keeps it on the disk, asks again after a restart, and shows "Please ask our staff" until it has a clear answer.
+- **Connecting a real card company** means one class like `SimulatedReader`, returned by `CardReaders`. It must pass the order's own code on to the company, so that a repeated request is never a second payment.
+- **"You might also like":** with a burger or another main dish in the basket it shows only drinks, sides and desserts. Without one it shows Most liked and Featured.
+- **The lock.** A new screen can be locked fully with one command from a PC before any account is added to it; the app's README has the steps. Without that, Android's own screen pinning is used: Android asks for a yes each time the app starts, and someone who knows the gesture can leave.
+
+### Checked and not checked
+
+Checked on 29 December 2026 on the Fire HD 10 against a test server on the PC: set-up, a wrong and a right sign-in, a whole order paid by pretend card and one paid at the till, up to the kitchen; a refused card; a connection lost during a payment, also with the app restarted; meals, extras, allergen warnings, promo codes, earning and using points; the receipt as text on a pretend printer; pausing, no open shift, nobody at the screen, no connection; screen pinning; signing out; and the shape of a 1080 x 1920 screen. The QR code was compared square by square with the right one.
+
+The whole test suite passes: 279 tests here, and the tests of the app.
+
+Not checked: a real card reader (no company is chosen), a real receipt printer, a real 21 to 32 inch screen, the full lock, scanning the store link or the kiosk's code with a real camera, a full day without stopping, and the app against a server with HTTPS or on a brand's own domain. Before the first shop gets the app it needs its own signing key.

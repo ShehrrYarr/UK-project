@@ -75,7 +75,7 @@ class KioskOrderService
         });
         if ($promo && $promo->for_whom !== 'all' && $customer === null) {
             // Nobody knows whether this person has used it before.
-            throw new PosException("Scan the code with your phone and sign in to use {$promo->code}.", 'promo');
+            throw new PosException("Sign in with your phone to use {$promo->code}.", 'promo');
         }
 
         return [$priced, $promo, $points];

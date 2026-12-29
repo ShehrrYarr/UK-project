@@ -2,6 +2,7 @@
 
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\MenuItem;
+use App\Support\ShopPulse;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -81,6 +82,7 @@ new #[Title('Highlights')] class extends Component
         abort_unless(isset(MenuItem::HIGHLIGHTS[$list]), 404);
 
         return DB::transaction(function () use ($list, $edit) {
+            ShopPulse::menuChanged(app(TenantContext::class)->shopId());
             $before = $this->items($list, lock: true)->pluck('id');
             $after = $edit(collect($before))->values();
             MenuItem::whereKey($before->diff($after)->all())->update(["{$list}_rank" => null]);

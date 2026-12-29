@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Models\Category;
 use App\Models\DeliveryArea;
 use App\Models\MenuItem;
 use App\Models\PromoCode;
@@ -10,6 +11,7 @@ use App\Models\Shop;
 use App\Models\ShopHours;
 use App\Models\Storefront;
 use App\Models\Tenant;
+use App\Models\TvScreen;
 use App\Models\User;
 use App\Support\LoyaltyRules;
 use App\Tenancy\TenantContext;
@@ -42,6 +44,8 @@ class DemoStorefrontSeeder extends Seeder
         $this->shop('CAM', 51.541552, -0.145694, 'distance');
         $this->shop('MAN', 53.480014, -2.234562, 'postcode');
 
+        $this->tvs();
+
         $this->driver('Leo Grant', 'camden.driver@burgercraft.co.uk', 'CAM');
 
         PromoCode::firstOrCreate(['code' => 'WELCOME10'], ['type' => 'percent', 'value' => '10', 'min_spend' => '10', 'for_whom' => 'first']);
@@ -60,6 +64,25 @@ class DemoStorefrontSeeder extends Seeder
             ]]);
             $storefront->publish();
         }
+    }
+
+    /** Three TVs above the counter in Camden, waiting to be connected. */
+    private function tvs(): void
+    {
+        $context = app(TenantContext::class);
+        $context->runAs($context->tenant(), function () {
+            if (TvScreen::exists()) {
+                return;
+            }
+            $categories = Category::pluck('id', 'name');
+            foreach ([
+                'Left' => [0, ['Meals', 'Beef Burgers', 'Chicken Burgers']],
+                'Right' => [0, ['Wraps', 'Chicken', 'Fish and Veggie', 'Salads', 'Kids', 'Sides', 'Dips']],
+                'Beside the door' => [90, ['Desserts', 'Milkshakes', 'Drinks']],
+            ] as $name => [$turn, $names]) {
+                TvScreen::create(['name' => $name, 'turn' => $turn, 'playlist' => array_merge($turn ? ['featured'] : [], array_map(fn (string $category) => "category:{$categories[$category]}", $names))]);
+            }
+        }, Shop::where('code', 'CAM')->firstOrFail());
     }
 
     private function driver(string $name, string $email, string $shop): void

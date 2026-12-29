@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-/** A tablet or phone that runs one of our apps for a shop. Staff on it use their PIN. */
+/** A tablet, phone or TV that runs one of our apps for a shop. Staff on it use their PIN. */
 class Device extends TenantModel
 {
     /** The apps that can sign in, and who may set each one up. */
@@ -16,6 +16,9 @@ class Device extends TenantModel
         'pos' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
         'kitchen' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
     ];
+
+    /** Not in the list above, because a TV is connected with a code (TvPairing) and never with a password. */
+    public const TV = 'tv';
 
     /** Time to choose a shop after signing in. */
     private const SETUP_MINUTES = 60;
@@ -30,6 +33,12 @@ class Device extends TenantModel
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /** What it shows, if it is a TV. */
+    public function tvScreen(): BelongsTo
+    {
+        return $this->belongsTo(TvScreen::class);
     }
 
     public function user(): BelongsTo
@@ -70,10 +79,22 @@ class Device extends TenantModel
             ->first());
     }
 
-    /** The person who signed it in must still be allowed to. */
+    /**
+     * The person who signed it in must still be allowed to. A TV only shows what every customer in the shop can see,
+     * so it does not go dark when a manager leaves.
+     */
     public function isTrusted(): bool
     {
+        if ($this->app === self::TV) {
+            return true;
+        }
+
         return $this->user !== null && $this->user->is_active && in_array($this->user->role, self::APPS[$this->app] ?? [], true);
+    }
+
+    public function mayUseShop(): bool
+    {
+        return $this->shop !== null && $this->shop->is_active && ($this->app === self::TV || $this->user->canAccessShop($this->shop));
     }
 
     public function seen(?string $version): void

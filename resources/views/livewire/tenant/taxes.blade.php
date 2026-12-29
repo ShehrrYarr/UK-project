@@ -3,6 +3,7 @@
 use App\Enums\{AmountType, OrderType};
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{MenuItem, ServiceFee, TaxRate};
+use App\Support\ShopPulse;
 use App\Tenancy\{ShopScope, TenantContext};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -75,6 +76,7 @@ new #[Title('Taxes and fees')] class extends Component
             $rate->fill($this->tax + ['shop_id' => $context->shopId()]);
             $rate->is_default = $keepsDefault;
             $rate->exists ? TaxRate::whereKey($rate->id)->update($rate->only(['name', 'rate', 'is_default', 'is_active'])) : $rate->save();
+            $context->shopId() === null ? ShopPulse::brandChanged($context->tenantId()) : ShopPulse::menuChanged($context->shopId());
         });
 
         $this->closeModal('tax');

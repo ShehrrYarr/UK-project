@@ -54,6 +54,7 @@ class DemoBrand
             foreach ($old as $tenant) {
                 Storage::disk('public')->deleteDirectory("menu/{$tenant->id}");
                 Storage::disk('public')->deleteDirectory("storefront/{$tenant->id}");
+                Storage::disk('public')->deleteDirectory("tv/{$tenant->id}");
                 if ($tenant->logo_path) {
                     Storage::disk('public')->delete($tenant->logo_path);
                 }

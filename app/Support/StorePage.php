@@ -82,10 +82,9 @@ class StorePage
     /** The template's colour variables, with text colours that stay readable on whatever the brand picked. */
     public function colours(): string
     {
-        $brand = $this->colour('brand');
-        $accent = $this->colour('accent');
+        ['brand' => $brand, 'on_brand' => $onBrand, 'accent' => $accent, 'on_accent' => $onAccent] = StoreTemplates::colours($this->template, $this->content);
 
-        return "--brand:{$brand};--on-brand:".StoreTemplates::textOn($brand).";--accent:{$accent};--on-accent:".StoreTemplates::textOn($accent);
+        return "--brand:{$brand};--on-brand:{$onBrand};--accent:{$accent};--on-accent:{$onAccent}";
     }
 
     /** @return Collection<int, array<string, mixed>> */
@@ -152,12 +151,5 @@ class StorePage
             'map' => ['tiles' => config('services.map.tiles'), 'attribution' => config('services.map.attribution'), 'files' => asset('assets/libs/leaflet')],
             'urls' => ['near' => route('store.near'), 'choose' => route('store.choose'), 'menu' => route('store.menu'), 'checkout' => $this->preview ? '#' : route('store.checkout')],
         ];
-    }
-
-    private function colour(string $which): string
-    {
-        $chosen = (string) $this->content["{$which}_color"];
-
-        return preg_match('/^#[0-9a-f]{6}$/i', $chosen) ? $chosen : $this->defaults[$which];
     }
 }

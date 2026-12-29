@@ -58,7 +58,7 @@ class AuthenticateDevice
         if ($device->shop_id === null) {
             throw new PosException('Choose a shop first.', 'not_set_up', 409);
         }
-        if ($device->shop === null || ! $device->shop->is_active || ! $device->user->canAccessShop($device->shop)) {
+        if (! $device->mayUseShop()) {
             throw new PosException('This device has no access to the shop any more.', 'no_access', 403);
         }
         $this->context->setShop($device->shop);

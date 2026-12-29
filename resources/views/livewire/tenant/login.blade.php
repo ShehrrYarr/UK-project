@@ -32,7 +32,7 @@ new #[Layout('layouts.auth')] #[Title('Log in')] class extends Component
         // Only return to a page of this same tenant.
         $home = route('tenant.home');
         $intended = session()->pull('url.intended', $home);
-        $this->redirect(str_starts_with($intended, $home.'/') ? $intended : $home);
+        $this->redirect(str_starts_with($intended, Str::beforeLast($home, 'home')) ? $intended : $home);
     }
 
     public function with(TenantContext $context): array

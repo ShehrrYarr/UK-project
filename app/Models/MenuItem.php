@@ -24,6 +24,7 @@ class MenuItem extends ShopModel
             'price_takeaway' => 'decimal:2',
             'price_online' => 'decimal:2',
             'is_online' => 'boolean',
+            'is_on_tv' => 'boolean',
             'liked_rank' => 'integer',
             'featured_rank' => 'integer',
             'is_active' => 'boolean',

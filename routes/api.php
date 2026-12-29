@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
+use App\Http\Controllers\Api\TvController;
 use Illuminate\Support\Facades\Route;
 
 // Everything here starts with /api/v1. docs/API.md describes it for the people who build the apps.
@@ -48,4 +49,10 @@ Route::prefix('kitchen')->group(function () {
         Route::post('orders/{order}/move', 'move');
         Route::post('orders/{order}/seen', 'seen');
     });
+});
+
+// ---- Fryline TV Menu ----
+Route::prefix('tv')->controller(TvController::class)->group(function () {
+    Route::post('pair', 'pair')->middleware('throttle:30,1');
+    Route::get('menu', 'menu')->middleware('device:tv');
 });

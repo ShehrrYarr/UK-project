@@ -39,7 +39,7 @@ final class OrderForApp
             'name' => $online->customer_name, 'notes' => $online->notes,
             'lines' => array_map(fn (array $line) => [
                 'item_id' => $line['item_id'], 'name' => $line['name'], 'quantity' => $line['quantity'], 'amount' => $line['amount'], 'image' => $photos[$line['item_id']] ?? null,
-                'extras' => self::extras($line), 'notes' => $line['notes'], 'allergens' => TrackedOrder::allergens($line),
+                'extras' => TrackedOrder::extras($line), 'notes' => $line['notes'], 'allergens' => TrackedOrder::allergens($line),
             ], $online->priced['lines']),
             'subtotal' => $online->priced['subtotal'], 'discount' => $online->priced['discount'], 'discount_name' => $online->priced['discount_name'],
             'fees' => array_map(fn (array $fee) => ['name' => $fee['name'], 'amount' => $fee['gross']], $online->priced['fees']),
@@ -75,12 +75,6 @@ final class OrderForApp
             'image' => $lines->map(fn (array $line) => $photos[$line['item_id']] ?? null)->filter()->first(),
             'total' => $online->chargePence(),
         ];
-    }
-
-    /** @return list<string> the chosen extras, and for a meal its dishes */
-    private static function extras(array $line): array
-    {
-        return [...array_column($line['modifiers'], 'name'), ...array_map(fn (array $part) => $part['name'].($part['modifiers'] ? ' ('.implode(', ', array_column($part['modifiers'], 'name')).')' : ''), $line['components'])];
     }
 
     /** @return array<int, string> the photo of every dish in these orders, also when it is no longer sold */

@@ -20,6 +20,7 @@ use App\Models\Review;
 use App\Models\ShopStock;
 use App\Models\Storefront;
 use App\Models\Tenant;
+use App\Support\TrackedOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -326,7 +327,12 @@ class CustomerApiTest extends TestCase
         $wrap->update(['is_active' => false]);
         $this->api('POST', "/orders/{$order}/again", [], $token)->assertJsonPath('missing', 1)->assertJsonPath('items.0.item_id', $this->burger->id);
         $this->assertSame(1, MenuItem::where('is_active', false)->count());
-        $this->api('POST', "/orders/{$order}/again")->assertUnauthorized();
+        $this->api('POST', "/orders/{$order}/again")->assertNotFound();
+
+        // Someone who ordered as a guest and signs in later can still order the same again.
+        $guest = $this->order($this->basket(['total' => 550, 'items' => [$items[0]]]))->json('token');
+        $this->api('POST', "/orders/{$guest}/again")->assertOk()->assertJsonCount(1, 'items');
+        $this->api('POST', "/orders/{$guest}/again", [], $token)->assertOk()->assertJsonCount(1, 'items');
     }
 
     public function test_nobody_sees_another_customers_things(): void
@@ -406,5 +412,14 @@ class CustomerApiTest extends TestCase
         $this->api('POST', '/account/delete', ['current_password' => 'burgers-please'], $token)->assertUnprocessable();
         $this->api('POST', '/account/forgot', ['email' => 'mia@example.com'])->assertOk()->assertSee('demo sends no emails');
         $this->api('GET', '/account', [], $token)->assertOk();
+    }
+
+    public function test_a_meal_lists_how_many_of_each_dish_one_meal_has(): void
+    {
+        $part = fn (string $name, int $quantity, array $extras = []) => ['name' => $name, 'quantity' => $quantity, 'modifiers' => array_map(fn (string $extra) => ['name' => $extra], $extras)];
+        $line = ['quantity' => 2, 'modifiers' => [], 'components' => [$part('Burger', 4), $part('Burger', 2), $part('Burger', 2, ['Cheese']), $part('Fries', 2)]];
+
+        $this->assertSame(['3 x Burger', 'Burger (Cheese)', 'Fries'], TrackedOrder::extras($line));
+        $this->assertSame(['Large'], TrackedOrder::extras(['quantity' => 1, 'modifiers' => [['name' => 'Large']], 'components' => []]));
     }
 }

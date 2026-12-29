@@ -86,6 +86,10 @@ class TrackedOrder
         if ($online->payment_method !== 'card') {
             $paid = $online->order && $online->order->payment_status !== PaymentStatus::Unpaid;
 
+            if (! $paid && $online->isCancelled()) {
+                return 'Nothing to pay';
+            }
+
             return $paid ? 'Paid' : ($online->isDelivery() ? 'Pay when it arrives' : 'Pay when you pick up');
         }
 
@@ -108,6 +112,23 @@ class TrackedOrder
     public static function allergens(array $line): array
     {
         return array_values(array_unique(array_merge($line['allergens'], ...array_column($line['components'], 'allergens'))));
+    }
+
+    /**
+     * The chosen extras of a line, and for a meal its dishes with how many are in one meal.
+     *
+     * @param  array<string, mixed>  $line
+     * @return list<string>
+     */
+    public static function extras(array $line): array
+    {
+        $dishes = [];
+        foreach ($line['components'] as $part) {
+            $name = $part['name'].($part['modifiers'] ? ' ('.implode(', ', array_column($part['modifiers'], 'name')).')' : '');
+            $dishes[$name] = ($dishes[$name] ?? 0) + intdiv($part['quantity'], $line['quantity']);
+        }
+
+        return [...array_column($line['modifiers'], 'name'), ...array_map(fn (string $name, int $count) => $count > 1 ? "{$count} x {$name}" : $name, array_map(strval(...), array_keys($dishes)), $dishes)];
     }
 
     /** For a month after it was handed over, and once. Load the review first. */

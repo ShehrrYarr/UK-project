@@ -71,6 +71,7 @@ Route::prefix('store/{brand}')->where(['token' => '[A-Za-z0-9]{40}'])->whereNumb
             Route::get('orders/{token}', 'show');
             Route::get('orders/{token}/status', 'status');
             Route::post('orders/{token}/review', 'review')->middleware('throttle:20,1,app-review');
+            Route::post('orders/{token}/again', 'again')->middleware('throttle:30,1,app-again');
             Route::post('orders/{token}/test-payment', 'testPayment')->middleware('throttle:30,1,app-order');
         });
 
@@ -83,7 +84,6 @@ Route::prefix('store/{brand}')->where(['token' => '[A-Za-z0-9]{40}'])->whereNumb
 
     Route::middleware('store:customer')->group(function () {
         Route::get('orders', [OrderController::class, 'index']);
-        Route::post('orders/{token}/again', [OrderController::class, 'again']);
 
         Route::prefix('account')->controller(AccountController::class)->group(function () {
             Route::get('/', 'show');

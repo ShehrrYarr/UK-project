@@ -329,6 +329,8 @@ Agreed with the owner on 28 December 2026. The owner's pictures of another resta
 | Suggestions | In the basket only, called "You might also like", from Most liked and Featured. No offer to turn a dish into a meal |
 | Notifications | Later. Version 1 updates the order while the app is open |
 | Phones | Android first, as an APK file. iPhone later |
+| Demo app | Called Burger Craft, with a burger icon in the brand's colours |
+| Paying by card | The demo's test payment. Real cards and Google Pay through Stripe before the first real brand gets an app |
 
 Also not in version 1: donations, a rewards arcade, a message centre and surveys.
 
@@ -344,3 +346,13 @@ Also not in version 1: donations, a rewards arcade, a message centre and surveys
 - **Without pictures the app still looks complete:** the front page picture is the banner, and a category shows its first dish that has a photo.
 - **Every kind of limit counts on its own**, so checking prices never uses up someone's tries to sign in.
 - **An existing demo brand gets its app pictures** when `DemoStorefrontSeeder` runs again. It adds pictures only where there are none.
+- **A guest's order can be ordered again with its token**, also after signing in. An order of an account only by that person.
+
+### The app
+
+- **It is its own repository**, `USFMS\UserApp`. A brand is a folder with a name, colours and pictures, so another brand's app needs no other code. Its address stays out of Git.
+- **An order is stored once, whatever happens.** It gets its `uuid` before it is sent and is kept on the phone. Without an answer the app says that it does not know, and orders nothing else until that is settled.
+- **With a real card provider the app offers only paying at the shop or the door**, until Stripe's payment screen is built.
+- **A code that turns out not to be for this person is taken off** at the checkout, with the reason and the new total.
+- **Signing out clears the person's orders, details and addresses** from the phone.
+- **Each brand's app needs its own signing key** before customers get it. It cannot be changed later without everyone installing the app again.

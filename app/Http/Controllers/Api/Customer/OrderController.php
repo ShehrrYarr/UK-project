@@ -94,12 +94,14 @@ class OrderController extends Controller
         ));
     }
 
-    /** An old order as a new basket, without the dishes that are no longer sold. */
+    /** An old order as a new basket, without the dishes that are no longer sold. A guest's order needs only its token, one of an account that person. */
     public function again(OnlineOrderService $orders, string $token): JsonResponse
     {
-        /** @var ?OnlineOrder $online */
-        $online = $this->customer()->orders()->where('token', $token)->first();
-        $shop = $this->shop(($online ?? throw $this->unknown())->shop_id);
+        $online = $this->find($token);
+        if ($online->customer_id !== null && $online->customer_id !== $this->customer()?->id) {
+            throw $this->unknown();
+        }
+        $shop = $this->shop($online->shop_id);
         $items = $orders->stillForSale($shop, $online->cart);
 
         return response()->json(['shop_id' => $shop->id, 'postcode' => $online->postcode, 'items' => $items, 'missing' => count($online->cart) - count($items)]);

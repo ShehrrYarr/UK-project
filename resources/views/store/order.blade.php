@@ -54,7 +54,7 @@
                 @foreach ($online->priced['lines'] as $line)
                     <li>
                         <div class="line-top"><span class="line-name">{{ $line['quantity'] }} x {{ $line['name'] }}</span><b>{{ money(\App\Support\Decimal::fromPence($line['amount'])) }}</b></div>
-                        @php($extras = [...array_column($line['modifiers'], 'name'), ...array_map(fn ($part) => $part['name'].($part['modifiers'] ? ' ('.implode(', ', array_column($part['modifiers'], 'name')).')' : ''), $line['components'])])
+                        @php($extras = \App\Support\TrackedOrder::extras($line))
                         @if ($extras) <p>{{ implode(', ', $extras) }}</p> @endif
                         @if ($line['notes']) <p>"{{ $line['notes'] }}"</p> @endif
                     </li>

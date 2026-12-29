@@ -129,7 +129,7 @@ The app with which people order food from one brand. All addresses start with `/
 | `POST /orders/{token}/review` | `rating` 1 to 5 and `comment`, when the order says `can_review` |
 | `POST /orders/{token}/test-payment` | Approves the payment, only while the brand has the test provider |
 | `GET /orders` | **Signed in.** The last 20 orders |
-| `POST /orders/{token}/again` | **Signed in.** An old order as a new basket. `missing` counts the dishes that are gone |
+| `POST /orders/{token}/again` | An old order as a new basket. `missing` counts the dishes that are gone. An order of an account needs that person's sign-in |
 
 ### Home
 

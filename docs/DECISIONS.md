@@ -359,8 +359,8 @@ Agreed with the owner on 29 December 2026.
 
 ### Checked and not checked
 
-Checked on 29 December 2026: the page at 1920 x 1080 and 1080 x 1920 in a browser, and the app on the Fire HD 10: connecting with a code, wide and upright, a price change, starting without a connection, and coming back after a crash of the page.
+Checked on 29 December 2026: the page at 1920 x 1080 and 1080 x 1920 in a browser, and the app on the Fire HD 10: connecting with a code, wide and upright, starting without a connection, opening by itself after the tablet restarted (about a minute after it was ready), and coming back after a crash and after a freeze of the page (about three minutes). In the browser a new price took 6 seconds, and disconnecting and a server that was away were tried too.
 
-Not checked: a real Android TV with its remote control, an older TV box, how it reads from several metres away, a full day without stopping, and the app against a server with HTTPS.
+Not checked: a real Android TV with its remote control, an older TV box, how it reads from several metres away, a full day without stopping, the change of sides every ten minutes, and the app against a server with HTTPS, in a subfolder or on a brand's own domain.
 
 **On a TV, also look at its own settings.** Many TVs switch themselves off after some hours without the remote control ("Auto power off", "Energy saver", "Inactivity"). That must be off, and no app can do it. Before the first shop gets the app it needs its own signing key.

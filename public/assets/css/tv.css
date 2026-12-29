@@ -72,7 +72,7 @@ body { font-family: Barlow, sans-serif; font-weight: 500; color: #17130f; -webki
 .photo img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
 .photo b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font: 400 150px/1 Anton, sans-serif; color: var(--on-brand); opacity: .35; }
 .words { flex: none; padding: 16px 22px 20px; }
-.name { font: 400 44px/1.16 Anton, sans-serif; text-transform: uppercase; flex: none; max-height: 103px; overflow: hidden; }
+.name { font: 400 44px/1.16 Anton, sans-serif; text-transform: uppercase; flex: none; box-sizing: content-box; max-height: 103px; overflow: hidden; padding-top: .14em; margin-top: -.14em; } /* room for the accent of an Ñ */
 .about { display: none; margin-top: 8px; font-size: 27px; line-height: 1.25; color: #5a514a; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; flex: none; }
 .n1 .about, .n2 .about, .n3 .about, .n4 .about, .n5 .dish:first-child .about { display: -webkit-box; }
 .n4 .about { -webkit-line-clamp: 2; font-size: 25px; }

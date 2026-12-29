@@ -462,6 +462,7 @@ Agreed with the owner on 30 December 2026.
 |---|---|
 | Accounts | A brand saves one or more Stripe accounts with a name. Each branch uses one of them; several branches can share one |
 | Branch without an account | No card payment there. It never falls back to another account, so money cannot land in the wrong one |
+| Choosing branches | While adding or editing an account: all branches, or only those that are ticked. "All" means the branches of today, so a new branch takes no cards until it is added. A branch that uses another account has to be removed there first. The list of branches below changes one directly |
 | Who | Only the Super Admin sees and changes accounts. A Shop Admin sees whether the branch takes cards, not the account |
 | Test and live | One set of keys per account at a time. Test keys are marked in Settings and at the checkout |
 | Where customers pay | The website, and the customer app through Stripe's payment sheet (built in the app's own project) |

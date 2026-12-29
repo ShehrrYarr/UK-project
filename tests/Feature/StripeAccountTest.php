@@ -196,7 +196,7 @@ class StripeAccountTest extends TestCase
         $this->actingAs($this->makeUser(UserRole::SuperAdmin))->get('/grill-house/settings?tab=payments')->assertOk()->assertSee('Add your first one');
 
         $keys = ['name' => 'Main', 'public_key' => 'pk_test_abc1234', 'secret_key' => 'sk_test_wrong', 'webhook_secret' => ''];
-        $page = Volt::test('tenant.stripe-accounts')->call('edit')->set('form', $keys)->call('save')->assertHasErrors('form.secret_key')->assertSee('Invalid API Key');
+        $page = Volt::test('tenant.stripe-accounts')->call('edit')->set('form', $keys)->call('save')->assertHasErrors('use')->set('use', 'some')->call('save')->assertHasErrors('form.secret_key')->assertSee('Invalid API Key');
         $page->set('form.secret_key', 'sk_live_hidden9876')->call('save')->assertHasErrors('form.secret_key');
         $page->set('form.secret_key', 'pk_test_abc1234')->call('save')->assertHasErrors('form.secret_key');
         $this->assertSame(0, StripeAccount::count());
@@ -209,9 +209,42 @@ class StripeAccountTest extends TestCase
         $this->assertStringNotContainsString('hidden9876', DB::table('stripe_accounts')->value('credentials'));
         $this->assertStringNotContainsString('credentials', $account->toJson());
 
-        $page->call('edit')->set('form', $keys)->call('save')->assertHasErrors('form.name');
+        $page->call('edit')->set('use', 'some')->set('form', $keys)->call('save')->assertHasErrors('form.name');
         $page->set('form.name', 'Second')->set('form.secret_key', 'sk_test_other')->call('save')->assertHasErrors('form.public_key')->assertSee('already saved this account');
         $this->assertSame(1, StripeAccount::count());
+    }
+
+    public function test_an_account_is_given_its_branches_while_it_is_added(): void
+    {
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin));
+        [$leeds, $york] = [$this->branch('LDS'), $this->branch('YRK')];
+        $used = fn () => Shop::orderBy('id')->with('stripeAccount')->get()->map(fn (Shop $shop) => $shop->stripeAccount?->name)->all();
+        $keys = fn (string $name) => ['name' => $name, 'public_key' => 'pk_test_'.strtolower($name), 'secret_key' => 'sk_test_'.strtolower($name), 'webhook_secret' => ''];
+
+        // All branches, but not one that opens later.
+        $page = Volt::test('tenant.stripe-accounts')->call('edit')->assertSet('use', '')->set('form', $keys('Main'))->set('use', 'all')->call('save')->assertHasNoErrors();
+        $this->assertSame(['Main', 'Main', 'Main'], $used());
+        $this->assertNull($this->branch('NEW')->refresh()->stripe_account_id);
+        $main = StripeAccount::sole();
+
+        // Two of them. The others are let go, and the list below follows.
+        $page->call('edit', $main->id)->assertSet('use', 'some')->set('picked', [(string) $this->shop->id, (string) $leeds->id])->call('save')->assertHasNoErrors()->assertSet("branches.{$york->id}", '');
+        $this->assertSame(['Main', 'Main', null, null], $used());
+
+        // A branch is never taken away from another account, and then nothing at all is saved.
+        $page->call('edit')->set('use', 'some')->assertSee('uses "Main"', false)->set('form', $keys('North'))->set('picked', [(string) $leeds->id, (string) $york->id])->call('save')->assertHasErrors('use');
+        $page->set('use', 'all')->call('save')->assertHasErrors('use');
+        $this->assertSame([1, ['Main', 'Main', null, null]], [StripeAccount::count(), $used()]);
+
+        // Taken off the first one, it can have the second.
+        $page->call('edit', $main->id)->set('picked', [(string) $this->shop->id])->call('save')->assertHasNoErrors();
+        $page->call('edit')->set('form', $keys('North'))->set('use', 'some')->set('picked', [(string) $leeds->id, (string) $york->id])->call('save')->assertHasNoErrors();
+        $this->assertSame(['Main', 'North', 'North', null], $used());
+
+        // Another brand's branch cannot be ticked.
+        $theirs = $this->context()->runAs($this->makeTenant('other-brand'), fn () => $this->makeShop('OTH'));
+        $page->set('picked', [(string) $theirs->id])->call('save')->assertHasErrors('picked.0');
+        $this->assertSame(['Main', 'North', 'North', null], $used());
     }
 
     public function test_choosing_accounts_for_branches(): void

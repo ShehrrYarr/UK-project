@@ -205,7 +205,7 @@ class DemoTest extends TestCase
         Http::fake(['https://api.stripe.com/*' => Http::response(['data' => []])]);
         $form = fn (string $mode) => ['name' => 'Main', 'public_key' => "pk_{$mode}_abc", 'secret_key' => "sk_{$mode}_abc", 'webhook_secret' => ''];
 
-        $page = Volt::test('tenant.stripe-accounts')->assertSee('only takes Stripe test keys')->set('form', $form('live'))->call('save')->assertHasErrors('form.secret_key');
+        $page = Volt::test('tenant.stripe-accounts')->assertSee('only takes Stripe test keys')->set('use', 'some')->set('form', $form('live'))->call('save')->assertHasErrors('form.secret_key');
         Http::assertNothingSent();
         $page->set('form', $form('test'))->call('save')->assertHasNoErrors();
         $account = StripeAccount::sole();

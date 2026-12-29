@@ -4,8 +4,9 @@ use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{Shop, StripeAccount};
 use App\Payments\{PaymentFailed, StripeGateway};
 use App\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\{Rule, ValidationException};
 use Livewire\Volt\Component;
 
 /** Part of Settings, so only the Super Admin gets here. Whoever changes this decides where the money goes. */
@@ -19,6 +20,12 @@ new class extends Component
 
     /** Only what was typed just now. Saved keys never come back to the browser. @var array<string, string> */
     public array $form = self::BLANK;
+
+    /** Who uses the account in the form: 'all' branches of today, 'some' of them, or not chosen yet. */
+    public string $use = '';
+
+    /** The branches ticked for 'some'. @var array<int, int|string> */
+    public array $picked = [];
 
     /** Account by shop, as chosen on the screen. Nothing changes before "Save branches". @var array<int, int|string> */
     public array $branches = [];
@@ -43,6 +50,7 @@ new class extends Component
         $account = $id ? StripeAccount::findOrFail($id) : null;
         $this->editing = $account?->id;
         $this->form = ['name' => $account->name ?? ''] + self::BLANK;
+        $this->showBranchesOf($account);
         $this->openModal('stripe-account');
     }
 
@@ -56,7 +64,11 @@ new class extends Component
             'form.public_key' => [$required, 'string', 'max:255', 'regex:/^pk_(test|live)_\w+$/'],
             'form.secret_key' => [$required, 'string', 'max:255', 'regex:/^(sk|rk)_(test|live)_\w+$/'],
             'form.webhook_secret' => ['nullable', 'string', 'max:255', 'regex:/^whsec_\S+$/'],
+            'use' => 'required|in:all,some',
+            'picked' => 'array',
+            'picked.*' => Rule::in(Shop::pluck('id')->all()),
         ], [
+            'use.required' => 'Choose who uses this account.', 'picked.*' => 'This branch does not exist any more. Reload the page.',
             'form.name.unique' => 'You already have an account with this name.',
             'form.public_key.regex' => 'This key starts with pk_test_ or pk_live_.', 'form.secret_key.regex' => 'This key starts with sk_test_ or sk_live_.',
             'form.webhook_secret.regex' => 'This secret starts with whsec_.',
@@ -93,7 +105,18 @@ new class extends Component
         }
 
         $account = $saved ?? new StripeAccount;
-        $account->fill(['name' => $data['name'], 'credentials' => $keys])->save();
+        DB::transaction(function () use ($account, $saved, $data, $keys) {
+            $shops = Shop::with('stripeAccount')->lockForUpdate()->get();
+            $this->refuseTaken($shops, $saved);
+            $account->fill(['name' => $data['name'], 'credentials' => $keys])->save();
+            foreach ($shops as $shop) {
+                $chosen = $this->isChosen($shop);
+                if ($chosen || $shop->stripe_account_id === $account->id) {
+                    $shop->update(['stripe_account_id' => $chosen ? $account->id : null]);
+                    $this->branches[$shop->id] = $chosen ? $account->id : '';
+                }
+            }
+        });
         $this->form = self::BLANK;
         if ($saved) {
             $this->closeModal('stripe-account');
@@ -104,7 +127,8 @@ new class extends Component
         // The webhook address exists only now, so the next thing to do is on the same screen.
         $this->editing = $account->id;
         $this->form['name'] = $account->name;
-        $this->toast('Account saved. Add its webhook now, then choose which branches use it.');
+        $this->showBranchesOf($account);
+        $this->toast('Account saved. Add its webhook now, on the same screen.');
     }
 
     /** The keys stay, because orders already paid with them may still need a refund. */
@@ -147,6 +171,33 @@ new class extends Component
             }
         });
         $this->toast('Branches saved. New orders use these accounts.');
+    }
+
+    private function showBranchesOf(?StripeAccount $account): void
+    {
+        $shops = Shop::pluck('stripe_account_id', 'id');
+        $mine = $account ? $shops->filter(fn (?int $id) => $id === $account->id)->keys()->all() : [];
+        $this->picked = array_map('strval', $mine);
+        // A new account is asked about, and one for every branch of today counts as "all".
+        $this->use = match (true) {
+            $account === null => '',
+            $mine !== [] && count($mine) === $shops->count() => 'all',
+            default => 'some',
+        };
+    }
+
+    private function isChosen(Shop $shop): bool
+    {
+        return $this->use === 'all' || in_array($shop->id, array_map('intval', $this->picked), true);
+    }
+
+    /** A branch changes to another account only after it was taken off the first one. */
+    private function refuseTaken(Collection $shops, ?StripeAccount $account): void
+    {
+        $taken = $shops->filter(fn (Shop $shop) => $this->isChosen($shop) && $shop->stripe_account_id !== null && $shop->stripe_account_id !== $account?->id);
+        if ($taken->isNotEmpty()) {
+            throw ValidationException::withMessages(['use' => $taken->map(fn (Shop $shop) => "{$shop->name} uses \"{$shop->stripeAccount->name}\".")->implode(' ').' Remove it there first.']);
+        }
     }
 
     /** Why these keys cannot be saved, or null. */
@@ -198,7 +249,10 @@ new class extends Component
                                     <td class="fw-medium">{{ $account->name }} @if ($account->usesTestKeys()) <x-ui.badge color="warning">Test keys</x-ui.badge> @endif</td>
                                     <td>{{ $account->masked('public_key') }}</td>
                                     <td>{{ $account->credentials['webhook_secret'] ? 'Added' : 'Not added' }}</td>
-                                    <td>{{ $account->shops_count }}</td>
+                                    <td>
+                                        @php($names = $shops->where('stripe_account_id', $account->id)->pluck('name'))
+                                        @if ($names->isEmpty()) <span class="text-muted">None</span> @elseif ($names->count() === $shops->count()) All branches @else {{ $names->implode(', ') }} @endif
+                                    </td>
                                     <td><x-ui.badge :color="$account->is_active ? 'success' : 'secondary'">{{ $account->is_active ? 'On' : 'Off' }}</x-ui.badge></td>
                                     <td class="text-end text-nowrap">
                                         <x-ui.action icon="ri-pencil-line" label="Edit" wire:click="edit({{ $account->id }})" />
@@ -245,6 +299,33 @@ new class extends Component
         <x-ui.input label="Publishable key" model="form.public_key" autocomplete="off" :placeholder="$current?->masked('public_key') ?: 'pk_live_...'" :required="! $current" />
         <x-ui.input label="Secret key" model="form.secret_key" type="password" autocomplete="off" :placeholder="$current?->masked('secret_key') ?: 'sk_live_...'" :required="! $current"
             :hint="$current ? 'Leave a key empty to keep the saved one. After a change from test to live keys, or to another Stripe account, older card orders can only be refunded in Stripe itself.' : 'In Stripe: Developers, then API keys. Keys for testing start with pk_test_ and sk_test_.'" />
+        <fieldset class="mb-4">
+            @php($others = $shops->filter(fn ($shop) => $shop->stripe_account_id && $shop->stripe_account_id !== $current?->id))
+            <legend class="form-label fs-14">Who uses this account? <span class="text-danger">*</span></legend>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="use" id="use-all" value="all" wire:model.live="use" @disabled($others->isNotEmpty())>
+                <label class="form-check-label" for="use-all">All branches</label>
+                <div class="form-text mt-0">{{ $others->isEmpty() ? 'Every branch you have now. A branch that you open later takes no cards until you add it.' : 'Not possible while a branch uses another account.' }}</div>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="radio" name="use" id="use-some" value="some" wire:model.live="use">
+                <label class="form-check-label" for="use-some">Only some branches</label>
+            </div>
+            @if ($use === 'some')
+                <div class="border rounded p-3 mt-2 ms-4">
+                    @foreach ($shops as $shop)
+                        @php($other = $others->contains('id', $shop->id) ? $accounts->firstWhere('id', $shop->stripe_account_id) : null)
+                        <div class="form-check" wire:key="pick-{{ $shop->id }}">
+                            <input class="form-check-input" type="checkbox" id="pick-{{ $shop->id }}" value="{{ $shop->id }}" wire:model="picked" @disabled($other)>
+                            <label class="form-check-label" for="pick-{{ $shop->id }}">{{ $shop->name }} @if ($other) <span class="text-muted">uses "{{ $other->name }}". Remove it there first.</span> @endif</label>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="form-text ms-4">Tick one or more. A branch without an account takes no cards online.</div>
+            @endif
+            @error('use') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+            @error('picked.*') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+        </fieldset>
         @if ($current)
             <div class="mb-4">
                 <label class="form-label" for="webhook-address">Webhook address</label>
@@ -255,5 +336,6 @@ new class extends Component
         @else
             <p class="text-muted mb-0">The webhook comes next: you get its address once the account is saved.</p>
         @endif
+        @if ($errors->hasAny(['form.*', 'use', 'picked.*'])) <p class="text-danger mt-3 mb-0" role="alert">Not saved yet. Please check the marked fields above.</p> @endif
     </x-ui.modal>
 </div>

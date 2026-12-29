@@ -1,6 +1,6 @@
 # API for the apps
 
-Version 1, for **Fryline POS** and **Fryline Kitchen**. The kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
+Version 1, for **Fryline POS**, **Fryline Kitchen** and **Fryline TV Menu**. The kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
 
 - Send and accept JSON. Send `Accept: application/json`.
 - After signing in, send `Authorization: Bearer <token>` and `X-App-Version: 1.0.0` with every request.
@@ -105,6 +105,26 @@ The token stops working for the same reasons as a till's, except that a Shop Adm
 - An order has `id`, `order_no`, `status`, `type` (`Eat-In`, `Takeaway`, `Pickup`, `Delivery`), `placed_at`, `completed_at`, `cancel_reason`, `unpaid`, `paper_ticket`, `notes`, `online` (`name`, `delivery`, `due_at`, or `null`) and `items`.
 - An item has `id`, `name`, `quantity` as ordered, `refunded` (how many of those are cancelled), `modifiers` (`name`, `remove`), `notes`, `allergens` and `parts`, the dishes of a meal. The `quantity` of a part is for one meal.
 - `now` is the server's clock. Use it for timers, because the clock of a tablet may be wrong.
+
+## TVs (Fryline TV Menu)
+
+A TV does not sign in and does not ask for a store link. It asks the platform for a code, and a manager enters that on the page "TV menus". The page `/tv` does all of this itself, so an app only has to show that page.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /tv/pair` | `name` of the device, may be left out | `201` with `code` (6 letters and digits), `token`, `minutes` (15) and `qr`, an SVG picture that leads a manager to the right page. No token needed. At most 30 a minute per internet address |
+| `GET /tv/menu?hash=` | | `hash`, `menu`, `pulse`, `check` and `page` |
+
+1. Show the code and ask for `GET /tv/menu` with the token every 4 seconds. `401` means that nobody has entered the code yet. After `minutes`, ask for a new one.
+2. From then on the token works until the TV is disconnected or deleted (`401`, show a new code), or the shop is closed or the brand suspended (`403`, take the menu off the screen and keep trying; it comes back by itself).
+3. Look at `pulse` every 10 seconds, as described above. This file changes with the menu and not with orders. Ask for the menu when it is different, and every `check` seconds anyway (300, or 60 in shops where stock can sell out).
+4. Send the last `hash`. While nothing has changed, `menu` is `null`.
+5. When `page` is not the version of the page that is open, load the page again, once.
+
+- `menu` has `brand` (`name`, `logo`), `shop`, `screen`, `turn` (0, 90 or 270 degrees clockwise), `seconds` per page, `colours`, `allergy` (a text that must be on every page), `fees` (texts) and `slides`, in order.
+- A slide is a list of dishes (`id`, `type`, `title`, `items`) or a poster (`id`, `type: poster`, `title`, `image`, `seconds`).
+- A dish has `name`, `description`, `image`, `eat_in` and `takeaway` in pence with VAT, `from` (the price depends on a choice) and `sold_out`, in which case both prices are `null`.
+- A TV can call nothing else, and `POST /login` does not know the app `tv`.
 
 ## Errors
 

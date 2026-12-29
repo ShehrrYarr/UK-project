@@ -325,7 +325,9 @@ class TvMenuTest extends TestCase
         $token = $this->connected();
         $second = $this->connected();
         $device = Device::oldest('id')->first();
+        $before = $this->pulse();
         $this->page()->call('disconnect', $device->id)->assertDispatched('toast');
+        $this->assertNotSame($before, $this->pulse(), 'So that the TV notices within seconds.');
         $this->api('GET', '/tv/menu', [], $token)->assertUnauthorized()->assertJsonPath('reason', 'signed_out');
         $this->api('GET', '/tv/menu', [], $second)->assertOk();
 

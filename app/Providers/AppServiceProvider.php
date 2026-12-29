@@ -10,6 +10,7 @@ use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Models\Category;
 use App\Models\ComboSlot;
 use App\Models\ComboSlotOption;
+use App\Models\Device;
 use App\Models\MenuItem;
 use App\Models\MenuItemRecipe;
 use App\Models\Modifier;
@@ -79,6 +80,8 @@ class AppServiceProvider extends ServiceProvider
             $model::saved($tell);
             $model::deleted($tell);
         }
+        // A disconnected TV notices at once.
+        Device::updated(fn (Device $device) => $device->app === Device::TV && $device->wasChanged('revoked_at') ? ShopPulse::menuChanged($device->shop_id) : null);
         Shop::saved(fn (Shop $shop) => ShopPulse::menuChanged($shop->id));
         Storefront::saved(fn (Storefront $storefront) => ShopPulse::brandChanged($storefront->tenant_id));
         Tenant::saved(fn (Tenant $tenant) => ShopPulse::brandChanged($tenant->id));

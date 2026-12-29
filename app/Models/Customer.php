@@ -30,6 +30,12 @@ class Customer extends Authenticatable
         return $this->hasMany(OnlineOrder::class);
     }
 
+    /** The phones this person is signed in on. */
+    public function tokens(): HasMany
+    {
+        return $this->hasMany(CustomerToken::class);
+    }
+
     public function points(): HasMany
     {
         return $this->hasMany(LoyaltyEntry::class);

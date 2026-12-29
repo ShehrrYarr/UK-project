@@ -59,18 +59,7 @@ class OnlineOrderService
     public function price(Shop $shop, array $items, ?array $quote, ?array $off = null): array
     {
         $catalog = $this->menus->current($shop)['data'];
-        $soldOut = $this->menus->soldOut($shop, $catalog);
-        $menu = array_column($catalog['items'], null, 'id');
-        foreach ($items as $row) {
-            if (($menu[$row['item_id']]['hidden'] ?? true)) {
-                throw new PosException('Something in your basket is no longer on the menu.', 'menu_changed', 409);
-            }
-            foreach ([$row['item_id'], ...array_column($row['choices'] ?? [], 'item_id')] as $id) {
-                if (isset($soldOut[$id])) {
-                    throw new PosException("Sorry, {$menu[$id]['name']} has just sold out.", 'menu_changed', 409);
-                }
-            }
-        }
+        $this->checkForSale($items, $catalog, $this->menus->soldOut($shop, $catalog));
         if ($quote && $quote['fee'] > 0) {
             $catalog['fees'][] = ['id' => null, 'name' => 'Delivery', 'type' => 'fixed', 'value' => $quote['fee'], 'applies_to' => 'takeaway', 'automatic' => true, 'rate' => $catalog['default_rate']];
         }
@@ -87,10 +76,87 @@ class OnlineOrderService
         return $priced;
     }
 
+    /** @throws PosException when a dish is no longer sold or has run out */
+    private function checkForSale(array $items, array $catalog, array $soldOut): void
+    {
+        $menu = array_column($catalog['items'], null, 'id');
+        foreach ($items as $row) {
+            if (($menu[$row['item_id']]['hidden'] ?? true)) {
+                throw new PosException('Something in your basket is no longer on the menu.', 'menu_changed', 409);
+            }
+            foreach ([$row['item_id'], ...array_column($row['choices'] ?? [], 'item_id')] as $id) {
+                if (isset($soldOut[$id])) {
+                    throw new PosException("Sorry, {$menu[$id]['name']} has just sold out.", 'menu_changed', 409);
+                }
+            }
+        }
+    }
+
+    /**
+     * The part of an old basket that can still be ordered.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public function stillForSale(Shop $shop, array $items): array
+    {
+        $catalog = $this->menus->current($shop)['data'];
+        $soldOut = $this->menus->soldOut($shop, $catalog);
+
+        return array_values(array_filter($items, function (array $row) use ($catalog, $soldOut) {
+            try {
+                $this->checkForSale([$row], $catalog, $soldOut);
+                $this->pricer->price($catalog, ['order_type' => 'takeaway', 'items' => [$row]]); // its extras and choices too
+
+                return true;
+            } catch (PosException) {
+                return false;
+            }
+        }));
+    }
+
+    /**
+     * What a whole checkout costs, with the promo code and points in it.
+     *
+     * @param  array<string, mixed>  $data  items, and when known: promo, points, email, phone
+     * @param  bool  $lock  inside the transaction that stores the order, so the last use of a code cannot be taken twice
+     * @return array{array<string, mixed>, ?PromoCode, int} the prices, the promo code and the points
+     */
+    public function priceCheckout(Shop $shop, array $data, ?array $quote, ?Customer $customer, bool $lock = false): array
+    {
+        $promo = null;
+        if ($data['promo'] ?? null) {
+            $promo = PromoCode::when($lock, fn ($query) => $query->lockForUpdate())->firstWhere('code', PromoCode::normalise($data['promo']));
+        }
+        $points = $customer ? (int) ($data['points'] ?? 0) : 0;
+        $priced = $this->price($shop, $data['items'], $quote);
+        if (($data['promo'] ?? null) || $points > 0) {
+            $problem = ($data['promo'] ?? null) ? ($promo ? $promo->problem($priced['subtotal'], $customer, $data['email'] ?? null, $data['phone'] ?? null) : 'That promo code does not exist.') : null;
+            if ($problem) {
+                throw new PosException($problem, 'promo');
+            }
+            $priced = $this->price($shop, $data['items'], $quote, $this->discount($priced['subtotal'], $promo, $points));
+        }
+
+        return [$priced, $promo, $points];
+    }
+
+    /** The most points someone can use on this order: whole steps, and at least £1 stays to be paid. */
+    public function usablePoints(int $subtotal, ?PromoCode $promo, int $balance): int
+    {
+        $rules = $this->loyalty->rules();
+        if (! $rules || $rules->pence < 1) {
+            return 0;
+        }
+        $limit = max(0, $subtotal - self::KEEP_PENCE);
+
+        return min(intdiv($balance, $rules->points), intdiv($limit - ($promo ? min($limit, $promo->amount($subtotal)) : 0), $rules->pence)) * $rules->points;
+    }
+
     /**
      * Stores a checkout. Repeating the same request returns the same order.
      *
-     * @param  array<string, mixed>  $data  validated by StoreCheckoutController
+     * @param  array<string, mixed>  $data  validated with StoreCheckout::rules()
      * @param  ?string  $replaces  this visitor's previous checkout, which is dropped if it was never paid
      */
     public function create(Shop $shop, array $data, ?array $quote, ?Customer $customer = null, ?string $replaces = null): OnlineOrder
@@ -139,20 +205,7 @@ class OnlineOrderService
     /** Prices a checkout and stores it, together with the promo code and points it uses. */
     private function store(Shop $shop, array $data, ?array $quote, ?Customer $customer, bool $isCard, ?PaymentGateway $gateway, string $hash): OnlineOrder
     {
-        $promo = null;
-        if ($data['promo'] ?? null) {
-            // Locked, so the last use of a code cannot be taken twice.
-            $promo = PromoCode::lockForUpdate()->firstWhere('code', PromoCode::normalise($data['promo']));
-        }
-        $points = $customer ? (int) ($data['points'] ?? 0) : 0;
-        $priced = $this->price($shop, $data['items'], $quote);
-        if (($data['promo'] ?? null) || $points > 0) {
-            $problem = ($data['promo'] ?? null) ? ($promo ? $promo->problem($priced['subtotal'], $customer, $data['email'], $data['phone']) : 'That promo code does not exist.') : null;
-            if ($problem) {
-                throw new PosException($problem, 'promo');
-            }
-            $priced = $this->price($shop, $data['items'], $quote, $this->discount($priced['subtotal'], $promo, $points));
-        }
+        [$priced, $promo, $points] = $this->priceCheckout($shop, $data, $quote, $customer, lock: true);
         if ($priced['total'] !== $data['total']) {
             throw new PosException('Prices have changed. Please check your basket.', 'menu_changed', 409);
         }
@@ -193,7 +246,7 @@ class OnlineOrderService
         $rules = $points > 0 ? $this->loyalty->rules() : null;
         if ($points > 0) {
             if (! $rules || $points % $rules->points !== 0 || $rules->worth($points) > $limit - $off) {
-                throw new PosException('Your points cannot be used like this any more. Reload the page to see what changed.', 'menu_changed', 409);
+                throw new PosException('Your points cannot be used like this any more. Check your basket to see what changed.', 'menu_changed', 409);
             }
             $off += $rules->worth($points);
         }
@@ -401,7 +454,7 @@ class OnlineOrderService
     {
         $online = OnlineOrder::where('shop_id', $shop->id)->where('client_uuid', $uuid)->first();
         if ($online && ! hash_equals($online->request_hash, $hash)) {
-            throw new PosException('This order was already sent. Reload the page to start a new one.', 'already_sent', 409);
+            throw new PosException('This order was already sent. Start a new one.', 'already_sent', 409);
         }
 
         return $online;

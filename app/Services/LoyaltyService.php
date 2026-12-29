@@ -42,7 +42,7 @@ class LoyaltyService
             }
         }
         if ($left > 0) {
-            throw new PosException('You no longer have that many points. Reload the page to see your balance.', 'menu_changed', 409);
+            throw new PosException('You no longer have that many points. Check your basket again.', 'menu_changed', 409);
         }
         LoyaltyEntry::create(['customer_id' => $customer->id, 'online_order_id' => $online->id, 'type' => 'spent', 'points' => -$points]);
     }

@@ -34,7 +34,7 @@ class MenuCopier
             foreach (Category::where('shop_id', $from->id)->get() as $category) {
                 $categories[$category->id] = Category::firstOrCreate(
                     ['shop_id' => $to->id, 'name' => $category->name],
-                    ['sort_order' => $category->sort_order, 'is_active' => $category->is_active],
+                    $category->only(['description', 'image_path', 'sort_order', 'is_active']),
                 )->id;
             }
 

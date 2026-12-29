@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Models\Category;
 use App\Models\DeliveryArea;
 use App\Models\MenuItem;
 use App\Models\PromoCode;
@@ -28,9 +29,10 @@ class DemoStorefrontSeeder extends Seeder
     private function open(): void
     {
         foreach (DemoMenu::photos() as $name => $photo) {
-            $path = "menu/demo/{$photo}.jpg";
-            Storage::disk('public')->put($path, file_get_contents(public_path("assets/images/store/{$photo}.jpg")));
-            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $path]);
+            MenuItem::where('name', $name)->whereNull('image_path')->update(['image_path' => $this->photo($photo)]);
+        }
+        foreach (DemoMenu::CATEGORIES as $name => [$photo, $text]) {
+            Category::where('name', $name)->whereNull('image_path')->update(['image_path' => $this->photo($photo), 'description' => $text]);
         }
 
         foreach (['liked_rank' => DemoMenu::LIKED, 'featured_rank' => DemoMenu::FEATURED] as $rank => $names) {
@@ -55,11 +57,39 @@ class DemoStorefrontSeeder extends Seeder
             $storefront->update(['is_live' => true, 'content' => [
                 'about_title' => 'Smashed to order since 2019',
                 'about_text' => "We press fresh British beef onto a very hot grill and serve it straight away. The buns come from a local bakery and the fries are cooked to order.\n\nBeef, chicken, fish and veggie burgers, wraps, salads and proper milkshakes, in Camden and Manchester.",
-                'offers' => [['title' => '10% off your first order', 'text' => 'On orders over £10, pickup or delivery.', 'code' => 'WELCOME10']],
                 'instagram' => 'https://www.instagram.com/', 'facebook' => 'https://www.facebook.com/',
-            ]]);
+            ] + $this->pictures()]);
             $storefront->publish();
+        } elseif (empty($storefront->published_content['banners'])) {
+            // A demo from before the customer app existed.
+            $storefront->update(['content' => $this->pictures() + $storefront->content, 'published_content' => $this->pictures() + $storefront->published_content]);
         }
+    }
+
+    /** @return array<string, mixed> the offers, and the banners of the customer app */
+    private function pictures(): array
+    {
+        return [
+            'banners' => [
+                ['title' => 'Stacked. Smashed. Sorted.', 'image' => $this->photo('burger-trio')],
+                ['title' => 'Make it a meal', 'image' => $this->photo('burger-meal')],
+                ['title' => 'Wings, two ways', 'image' => $this->photo('wings')],
+            ],
+            'offers' => [
+                ['title' => '10% off your first order', 'text' => 'On orders over £10, pickup or delivery.', 'code' => 'WELCOME10', 'last_day' => '', 'image' => $this->photo('burger-dark')],
+                ['title' => 'Points on every order', 'text' => 'Collect 100 points and take £5 off your food.', 'code' => '', 'last_day' => '', 'image' => $this->photo('burger-fries')],
+                ['title' => 'Family Box for four', 'text' => 'Four burgers, wings, three fries and four cans.', 'code' => '', 'last_day' => now()->addDays(60)->toDateString(), 'image' => $this->photo('picnic')],
+            ],
+        ];
+    }
+
+    /** Copies a picture of ours to where uploads are, and returns its path there. */
+    private function photo(string $name): string
+    {
+        $path = "menu/demo/{$name}.jpg";
+        Storage::disk('public')->put($path, file_get_contents(public_path("assets/images/store/{$name}.jpg")));
+
+        return $path;
     }
 
     private function driver(string $name, string $email, string $shop): void

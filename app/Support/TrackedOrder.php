@@ -99,6 +99,17 @@ class TrackedOrder
         };
     }
 
+    /**
+     * Everything in a line of a priced basket, so for a meal also what is in its dishes.
+     *
+     * @param  array<string, mixed>  $line
+     * @return list<string>
+     */
+    public static function allergens(array $line): array
+    {
+        return array_values(array_unique(array_merge($line['allergens'], ...array_column($line['components'], 'allergens'))));
+    }
+
     /** For a month after it was handed over, and once. Load the review first. */
     public function canBeReviewed(): bool
     {

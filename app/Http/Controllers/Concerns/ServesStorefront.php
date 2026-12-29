@@ -26,10 +26,9 @@ trait ServesStorefront
         return new StorePage(app(TenantContext::class)->tenant(), Storefront::current(), app(StoreVisit::class), app(ShopFinder::class), app(OnlineMenu::class));
     }
 
-    /** Part of the plan, switched on by the brand and published at least once. */
     protected function isOpen(): bool
     {
-        return app(TenantContext::class)->tenant()->hasOnlineOrdering() && Storefront::where('is_live', true)->whereNotNull('published_at')->exists();
+        return Storefront::isOpen(app(TenantContext::class)->tenant());
     }
 
     /** These pages hold personal details, and the address of some is the only key to them. */

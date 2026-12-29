@@ -147,7 +147,7 @@ The app with which people order food from one brand. All addresses start with `/
 - An item with `only_in_meals` is not sold on its own. It is in the list because a meal offers it.
 - `groups` hold the extras: `min` and `max` (`null` is no limit) say how many to choose. `slots` are the choices of a meal, with an `upcharge` per option.
 - **`allergens` is `null` for a meal, because it depends on the dishes chosen in it.** Never show that as "none". The price answer has the allergens of every line, choices included.
-- `checkout` has `gateway` (`simulated` or `stripe`), `public_key`, `in_person` (whether people can pay at the shop or the door) and `promo_codes` (whether to show that field).
+- `checkout` has `gateway` (`simulated`, `stripe`, or `null` when this shop takes no cards online), `public_key`, `test_mode` (say that no real money is taken), `in_person` (whether people can pay at the shop or the door) and `promo_codes` (whether to show that field).
 
 ### Price and order
 
@@ -169,7 +169,7 @@ Both take `items`, each with `item_id`, `quantity`, `modifiers` (ids), `choices`
 | `promo`, `points` | Points need a signed-in customer |
 | `replaces` | The `token` of a card order that was not paid, when the customer went back and changed something. Its promo code and points are given back first |
 
-The answer has `token`, `stage` and `pay`. `pay` is `null` when there is nothing to pay now. Otherwise it has the `secret` for Stripe's own payment sheet, which also handles Google Pay. With `gateway: simulated`, call `test-payment`. Card details never reach our server.
+The answer has `token`, `stage` and `pay`. `pay` is `null` when there is nothing to pay now. Otherwise it has `gateway`, `public_key`, `amount` and the `secret` for Stripe's own payment sheet. **Always use the `public_key` of this answer:** shops of one brand can have different Stripe accounts, and an order stays with the one it was made with. The payment sheet also handles Google Pay. With `gateway: simulated`, call `test-payment`. Card details never reach our server.
 
 ### Following an order
 

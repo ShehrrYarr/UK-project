@@ -3,7 +3,7 @@
 use App\Exceptions\PostcodeLookupFailed;
 use App\Livewire\Concerns\InteractsWithUi;
 use App\Models\{DeliveryArea, Shop, ShopHours};
-use App\Services\PostcodeLookup;
+use App\Services\{PostcodeLookup, StoreCheckout};
 use App\Support\Postcode;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +59,7 @@ new #[Title('Online ordering')] class extends Component
         $shop = $context->shop();
 
         return [
-            'shop' => $shop,
+            'shop' => $shop, 'cards' => app(StoreCheckout::class)->payments($shop),
             'areas' => DeliveryArea::where('type', $this->settings['delivery_by'])->orderBy('max_miles')->orderBy('postcode')->get(),
             'missing' => $this->missing($shop),
             'closedDates' => collect($shop->closed_dates)->filter(fn ($date) => $date >= now(tenant_timezone())->toDateString())->sort()->values(),
@@ -263,9 +263,12 @@ new #[Title('Online ordering')] class extends Component
                         <x-ui.switch label="Take online orders" model="settings.online_enabled" />
                         <x-ui.switch label="Pickup" model="settings.collection_enabled" />
                         <x-ui.switch label="Delivery" model="settings.delivery_enabled" />
+                        <h6 class="mb-4 mt-6">Card payments online</h6>
+                        <p class="mb-4"><x-ui.badge :color="$cards['gateway'] ? ($cards['test_mode'] ? 'warning' : 'success') : 'secondary'">{{ $cards['gateway'] ? ($cards['test_mode'] ? 'Test payments' : 'On') : 'Off' }}</x-ui.badge>
+                            <span class="form-text d-block">{{ $cards['gateway'] ? ($cards['test_mode'] ? 'No real money is taken yet.' : 'Customers can pay by card, Apple Pay or Google Pay.') : 'Customers of this shop cannot pay by card online.' }} The Super Admin sets this up in Settings.</span></p>
                         <h6 class="mb-4 mt-6">Paying in person</h6>
                         <x-ui.switch label="Pay at pickup" model="settings.pay_on_collection" />
-                        <x-ui.switch label="Pay the driver" model="settings.pay_on_delivery" hint="Card payments online are set up by the Super Admin." />
+                        <x-ui.switch label="Pay the driver" model="settings.pay_on_delivery" />
                     </div>
                     <div class="col-lg-6">
                         <h6 class="mb-4">New orders</h6>

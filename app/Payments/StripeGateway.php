@@ -6,7 +6,7 @@ use App\Models\OnlineOrder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
-/** Stripe PaymentIntents with manual capture, on the brand's own account. */
+/** Stripe PaymentIntents with manual capture, on one of the brand's own accounts. */
 class StripeGateway implements PaymentGateway
 {
     private const VERSION = '2024-06-20';
@@ -73,6 +73,12 @@ class StripeGateway implements PaymentGateway
     public function refund(string $ref, int $pence, string $key): void
     {
         $this->call('post', 'refunds', ['payment_intent' => $ref, 'amount' => $pence], $key);
+    }
+
+    /** Test keys never move real money. */
+    public static function isTestKey(string $key): bool
+    {
+        return str_contains($key, '_test_');
     }
 
     /** Checks that the secret key works. */

@@ -25,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(ServeBrandDomain::class);
 
         // Signed by the sender instead.
-        $middleware->validateCsrfTokens(except: ['*/stripe/webhook', '*/uber/webhook']);
+        $middleware->validateCsrfTokens(except: ['*/stripe/webhook/*', '*/uber/webhook']);
 
         $middleware->alias([
             'device' => AuthenticateDevice::class,

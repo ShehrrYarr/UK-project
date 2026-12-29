@@ -13,6 +13,7 @@ use App\Models\Shop;
 use App\Payments\GatewayFactory;
 use App\Payments\PaymentFailed;
 use App\Payments\SimulatedGateway;
+use App\Payments\StripeGateway;
 use App\Support\Decimal;
 use App\Support\Postcode;
 use App\Support\TrackedOrder;
@@ -71,10 +72,11 @@ class StoreCheckout
     /** @return array<string, mixed> how this shop can be paid */
     public function payments(Shop $shop): array
     {
-        $gateway = $this->gateways->current();
+        $gateway = $this->gateways->forShop($shop);
 
         return [
             'gateway' => $gateway?->name(), 'public_key' => $gateway?->publicKey(),
+            'test_mode' => $gateway !== null && ($gateway->name() === 'simulated' || StripeGateway::isTestKey($gateway->publicKey())),
             'in_person' => ['delivery' => $shop->pay_on_delivery, 'collection' => $shop->pay_on_collection],
         ];
     }
@@ -163,14 +165,20 @@ class StoreCheckout
         return $online;
     }
 
-    /** What the customer's device needs to finish a card payment, or null when there is nothing left to pay now. */
-    public function secret(OnlineOrder $online): ?string
+    /**
+     * What the customer's device needs to finish a card payment, or null when there is nothing left to pay now.
+     *
+     * @return array{gateway: string, public_key: string, secret: string}|null
+     */
+    public function toPay(OnlineOrder $online): ?array
     {
         if ($online->state !== OnlineOrderState::AwaitingPayment) {
             return null;
         }
         try {
-            return $this->gateways->named($online->payment_gateway)->find($online->payment_ref ?? '')['secret'];
+            $gateway = $this->gateways->forOrder($online);
+
+            return ['gateway' => $gateway->name(), 'public_key' => $gateway->publicKey(), 'secret' => $gateway->find($online->payment_ref ?? '')['secret']];
         } catch (PaymentFailed $e) {
             report($e);
             throw new PosException('Card payments are not working right now. Please try again in a moment.', 'payment_failed', 502);

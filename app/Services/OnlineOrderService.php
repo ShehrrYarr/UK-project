@@ -125,7 +125,7 @@ class OnlineOrderService
             throw new PosException("{$shop->name} is not taking ".Shop::serviceName($data['service']).' orders at the moment.', 'closed', 409);
         }
         $isCard = $data['payment'] === 'card';
-        $gateway = $isCard ? $this->gateways->current() : null;
+        $gateway = $isCard ? $this->gateways->forShop($shop) : null;
         if ($isCard ? $gateway === null : ! ($data['service'] === 'delivery' ? $shop->pay_on_delivery : $shop->pay_on_collection)) {
             throw new PosException('This shop does not take that kind of payment. Choose another one.', 'payment_method');
         }
@@ -178,6 +178,7 @@ class OnlineOrderService
             'delivery_fee' => Decimal::fromPence($quote['fee'] ?? 0), 'total_amount' => Decimal::fromPence($priced['total']),
             'tip_amount' => Decimal::fromPence($isCard && $quote ? ($data['tip'] ?? 0) : 0),
             'payment_method' => $isCard ? 'card' : 'in_person', 'payment_gateway' => $gateway?->name(),
+            'stripe_account_id' => $gateway?->name() === 'stripe' ? $shop->stripe_account_id : null,
             'minutes' => $shop->prep_minutes + ($quote ? $shop->delivery_minutes : 0),
         ] + ($quote ? [
             'address_line1' => $data['address_line1'], 'address_line2' => $data['address_line2'] ?? null, 'town' => $data['town'], 'postcode' => $quote['postcode'],
@@ -196,7 +197,7 @@ class OnlineOrderService
         if ($online->state !== OnlineOrderState::AwaitingPayment || $online->payment_ref === null) {
             return $online;
         }
-        $payment = $this->gateways->named($online->payment_gateway)->find($online->payment_ref);
+        $payment = $this->gateways->forOrder($online)->find($online->payment_ref);
         if ($payment['state'] !== 'authorised' || $payment['amount'] !== $online->chargePence()) {
             return $online;
         }
@@ -267,7 +268,7 @@ class OnlineOrderService
 
         try {
             if ($online->isCancelled()) {
-                $gateway = $this->gateways->named($online->payment_gateway);
+                $gateway = $this->gateways->forOrder($online);
                 // The money can have been taken in the same moment the order was cancelled.
                 if ($gateway->find($online->payment_ref)['state'] === 'captured') {
                     $gateway->refund($online->payment_ref, $online->chargePence(), "undo-{$online->token}");
@@ -276,7 +277,7 @@ class OnlineOrderService
                 }
                 $online->update(['payment_state' => 'released', 'payment_error' => null]);
             } elseif ($online->state === OnlineOrderState::Accepted) {
-                $this->gateways->named($online->payment_gateway)->capture($online->payment_ref);
+                $this->gateways->forOrder($online)->capture($online->payment_ref);
                 $this->markPaid($online);
             }
         } catch (PaymentFailed $e) {

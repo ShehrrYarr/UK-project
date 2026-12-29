@@ -45,6 +45,12 @@ class OnlineOrder extends ShopModel
         return $this->belongsTo(Order::class);
     }
 
+    /** The account its card payment was made to, which is also where a refund comes from. */
+    public function stripeAccount(): BelongsTo
+    {
+        return $this->belongsTo(StripeAccount::class);
+    }
+
     public function driver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'driver_id')->withTrashed();

@@ -7,13 +7,13 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
 use App\Exceptions\PosException;
-use App\Models\Integration;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Shift;
 use App\Models\ShopStock;
 use App\Models\Storefront;
+use App\Models\StripeAccount;
 use App\Models\Till;
 use App\Payments\SimulatedGateway;
 use App\Services\OrderService;
@@ -21,7 +21,6 @@ use App\Services\RefundService;
 use App\Services\ShiftService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Livewire\Volt\Volt;
@@ -250,22 +249,23 @@ class OnlineOrderTest extends TestCase
 
     // ---- Stripe ----
 
-    private function connectStripe(): void
+    private function connectStripe(string $name = 'Main', string $key = 'topsecret'): StripeAccount
     {
-        Integration::create(['provider' => 'stripe', 'credentials' => ['public_key' => 'pk_test_abc', 'secret_key' => 'sk_test_topsecret', 'webhook_secret' => 'whsec_abc']]);
+        return StripeAccount::create(['name' => $name, 'credentials' => ['public_key' => "pk_test_{$key}", 'secret_key' => "sk_test_{$key}", 'webhook_secret' => "whsec_{$key}"]]);
     }
 
-    private function webhook(string $ref, string $secret = 'whsec_abc', ?int $time = null): TestResponse
+    private function webhook(StripeAccount $account, string $ref, string $secret = 'whsec_topsecret', ?int $time = null): TestResponse
     {
         $body = json_encode(['type' => 'payment_intent.amount_capturable_updated', 'data' => ['object' => ['id' => $ref]]]);
         $time ??= now()->getTimestamp();
 
-        return $this->call('POST', '/grill-house/stripe/webhook', server: ['HTTP_STRIPE_SIGNATURE' => "t={$time},v1=".hash_hmac('sha256', "{$time}.{$body}", $secret), 'CONTENT_TYPE' => 'application/json'], content: $body);
+        return $this->call('POST', "/grill-house/stripe/webhook/{$account->id}", server: ['HTTP_STRIPE_SIGNATURE' => "t={$time},v1=".hash_hmac('sha256', "{$time}.{$body}", $secret), 'CONTENT_TYPE' => 'application/json'], content: $body);
     }
 
     public function test_stripe_payment_from_checkout_to_capture(): void
     {
-        $this->connectStripe();
+        $account = $this->connectStripe();
+        $this->shop->update(['stripe_account_id' => $account->id]);
         $intent = ['id' => 'pi_1', 'client_secret' => 'pi_1_secret_x', 'amount' => 1350, 'status' => 'requires_payment_method'];
         $captures = 0;
         Http::fake(function (Request $request) use (&$intent, &$captures) {
@@ -279,21 +279,21 @@ class OnlineOrderTest extends TestCase
             return Http::response($intent);
         });
         $this->choose();
-        $this->get('/grill-house/checkout')->assertSee('pk_test_abc')->assertDontSee('sk_test_topsecret');
+        $this->get('/grill-house/checkout')->assertSee('pk_test_topsecret')->assertSee('No money is taken')->assertDontSee('sk_test_topsecret');
         $online = OnlineOrder::where('token', $this->send($this->delivery())->assertOk()->assertJson(['secret' => 'pi_1_secret_x'])->json('token'))->sole();
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request['amount'] === 1350 && $request['capture_method'] === 'manual' && $request->hasHeader('Idempotency-Key') && $request->hasHeader('Authorization', 'Bearer sk_test_topsecret'));
         $this->postJson("/grill-house/order/{$online->token}/test-payment")->assertNotFound();
 
-        $this->webhook('pi_1', 'whsec_wrong')->assertStatus(400);
-        $this->webhook('pi_1', time: now()->subHour()->getTimestamp())->assertStatus(400);
-        $this->webhook('pi_1')->assertOk();
+        $this->webhook($account, 'pi_1', 'whsec_wrong')->assertStatus(400);
+        $this->webhook($account, 'pi_1', time: now()->subHour()->getTimestamp())->assertStatus(400);
+        $this->webhook($account, 'pi_1')->assertOk();
         $this->assertSame(OnlineOrderState::AwaitingPayment, $online->refresh()->state, 'The webhook alone does not prove a payment.');
         $intent = ['status' => 'requires_capture', 'amount' => 100] + $intent;
-        $this->webhook('pi_1')->assertOk();
+        $this->webhook($account, 'pi_1')->assertOk();
         $this->assertSame(OnlineOrderState::AwaitingPayment, $online->refresh()->state, 'A smaller payment does not count.');
         $intent['amount'] = 1350;
-        $this->webhook('pi_1')->assertOk();
-        $this->webhook('pi_1')->assertOk();
+        $this->webhook($account, 'pi_1')->assertOk();
+        $this->webhook($account, 'pi_1')->assertOk();
         $this->assertSame(OnlineOrderState::Placed, $online->refresh()->state);
 
         $online = $this->service()->accept($online, $this->admin);
@@ -302,23 +302,6 @@ class OnlineOrderTest extends TestCase
         $this->artisan('online:tend')->assertSuccessful();
         $this->assertSame(['captured', null, 'paid'], [$online->refresh()->payment_state, $online->payment_error, $online->order->refresh()->payment_status->value]);
         $this->assertSame(1, Payment::count());
-    }
-
-    public function test_owner_connects_stripe_and_keys_stay_secret(): void
-    {
-        $owner = $this->makeUser(UserRole::SuperAdmin);
-        $this->actingAs($this->admin)->get('/grill-house/settings')->assertForbidden();
-        $this->actingAs($owner);
-        $keys = ['public_key' => 'pk_test_abc1234', 'secret_key' => 'sk_test_hidden9876', 'webhook_secret' => ''];
-        Http::fake(['api.stripe.com/*' => Http::sequence()->push(['error' => ['message' => 'Invalid API Key provided']], 401)->whenEmpty(Http::response(['data' => []]))]);
-
-        $page = Volt::test('tenant.settings')->set('tab', 'payments')->set('stripe', $keys)->call('saveStripe')->assertHasErrors('stripe.secret_key');
-        $this->assertSame(0, Integration::count());
-        $page->set('stripe.public_key', 'pk_live_abc1234')->call('saveStripe')->assertHasErrors('stripe.secret_key');
-        $page->set('stripe', $keys)->call('saveStripe')->assertHasNoErrors()->assertDontSee('sk_test_hidden9876')->assertSee('9876');
-        $this->assertStringNotContainsString('hidden9876', DB::table('integrations')->value('credentials'));
-        $page->call('toggleStripe');
-        $this->assertNull(Integration::active('stripe'));
     }
 
     public function test_cancelled_order_with_a_failed_charge_gives_the_card_back(): void

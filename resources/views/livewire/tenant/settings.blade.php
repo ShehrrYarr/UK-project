@@ -1,8 +1,7 @@
 <?php
 
 use App\Livewire\Concerns\InteractsWithUi;
-use App\Models\{Integration, Storefront};
-use App\Payments\{PaymentFailed, StripeGateway};
+use App\Models\Storefront;
 use App\Services\ShopFinder;
 use App\Support\StoreTemplates;
 use App\Tenancy\TenantContext;
@@ -37,9 +36,6 @@ new #[Title('Settings')] class extends Component
     /** @var array<int, mixed> by the offer's place in the list */
     public array $offerImages = [];
 
-    /** Only what was typed just now. Saved keys never come back to the browser. @var array<string, string> */
-    public array $stripe = ['public_key' => '', 'secret_key' => '', 'webhook_secret' => ''];
-
     /** Changes whenever the draft does, which reloads the preview. */
     public int $version = 0;
 
@@ -57,7 +53,6 @@ new #[Title('Settings')] class extends Component
         return [
             'storefront' => Storefront::current(), 'templates' => StoreTemplates::ALL, 'defaults' => StoreTemplates::get($this->template),
             'onlineShops' => $finder->shops()->count(), 'address' => $context->tenant()->address(), 'logoUrl' => $context->tenant()->logoUrl(),
-            'stripeAny' => Integration::where('provider', 'stripe')->first(), 'stripeWebhook' => $context->tenant()->address('stripe/webhook'),
             'sectionNames' => ['offers' => 'Offers', 'featured' => 'Most liked and Featured', 'about' => 'About us', 'reviews' => 'Reviews', 'shops' => 'List of shops'],
         ];
     }
@@ -218,51 +213,6 @@ new #[Title('Settings')] class extends Component
         $this->toast($storefront->is_live ? 'Your storefront is open to customers.' : 'Your storefront is off. Your address shows the staff login.');
     }
 
-    public function saveStripe(): void
-    {
-        if (app(TenantContext::class)->tenant()->is_demo) {
-            $this->toast('Anyone can log in to the demo, so it does not store real keys. It uses test services instead.', 'info');
-
-            return;
-        }
-        $this->stripe = array_map(trim(...), $this->stripe);
-        $saved = Integration::where('provider', 'stripe')->first();
-        $required = $saved ? 'nullable' : 'required';
-        $this->validate([
-            'stripe.public_key' => [$required, 'string', 'max:255', 'regex:/^pk_(test|live)_\w+$/'],
-            'stripe.secret_key' => [$required, 'string', 'max:255', 'regex:/^(sk|rk)_(test|live)_\w+$/'],
-            'stripe.webhook_secret' => ['nullable', 'string', 'max:255', 'regex:/^whsec_\S+$/'],
-        ], [
-            'stripe.public_key.regex' => 'This key starts with pk_test_ or pk_live_.', 'stripe.secret_key.regex' => 'This key starts with sk_test_ or sk_live_.',
-            'stripe.webhook_secret.regex' => 'This secret starts with whsec_.',
-        ], ['stripe.public_key' => 'publishable key', 'stripe.secret_key' => 'secret key', 'stripe.webhook_secret' => 'signing secret']);
-
-        $keys = array_filter($this->stripe) + ($saved?->credentials ?? []) + ['webhook_secret' => ''];
-        if (explode('_', $keys['public_key'])[1] !== explode('_', $keys['secret_key'])[1]) {
-            $this->addError('stripe.secret_key', 'One key is for testing and the other is live. Use two keys of the same kind.');
-
-            return;
-        }
-        try {
-            (new StripeGateway($keys['public_key'], $keys['secret_key']))->check();
-        } catch (PaymentFailed $e) {
-            $this->addError('stripe.secret_key', $e->getMessage());
-
-            return;
-        }
-        Integration::updateOrCreate(['provider' => 'stripe'], ['credentials' => $keys, 'is_active' => true]);
-        $this->reset('stripe');
-        $this->toast('Stripe is connected. Customers can now pay by card.');
-    }
-
-    /** The keys stay, because orders already paid with them may still need a refund. */
-    public function toggleStripe(): void
-    {
-        $stripe = Integration::where('provider', 'stripe')->firstOrFail();
-        $stripe->update(['is_active' => ! $stripe->is_active]);
-        $this->toast($stripe->is_active ? 'Card payments are on.' : 'Card payments are off.');
-    }
-
     private function storePicture(string $property): string
     {
         $this->validate([$property => 'image|mimes:jpg,jpeg,png,webp|max:4096'], [], [$property => 'picture']);
@@ -417,7 +367,7 @@ new #[Title('Settings')] class extends Component
             @elseif ($tab === 'connections')
                 <livewire:tenant.connections />
             @elseif ($tab === 'payments')
-                <x-online.stripe :saved="$stripeAny" :webhook="$stripeWebhook" />
+                <livewire:tenant.stripe-accounts />
             @else
                 <div class="card">
                     <div class="card-body">

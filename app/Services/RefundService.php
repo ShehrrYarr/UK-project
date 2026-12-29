@@ -107,7 +107,7 @@ class RefundService
         }
         try {
             // Trying again after a lost answer repeats this key, so the customer is refunded once.
-            $this->gateways->named($online->payment_gateway)->refund($online->payment_ref, $amount + $tip, "refund-{$online->token}-{$before}-{$amount}");
+            $this->gateways->forOrder($online)->refund($online->payment_ref, $amount + $tip, "refund-{$online->token}-{$before}-{$amount}");
         } catch (PaymentFailed $e) {
             throw new PosException("Nothing was refunded. {$e->getMessage()}", 'refund_failed', 502);
         }

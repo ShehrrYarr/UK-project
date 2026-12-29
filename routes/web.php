@@ -76,7 +76,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             Route::post('order/{token}/review', 'review')->name('store.order.review');
             Route::post('order/{token}/test-payment', 'simulatePayment')->name('store.order.simulate');
         });
-        Route::post('stripe/webhook', 'stripeWebhook')->name('store.stripe.webhook');
+        Route::post('stripe/webhook/{account}', 'stripeWebhook')->name('store.stripe.webhook')->whereNumber('account');
         Route::post('uber/webhook', 'uberWebhook')->name('store.uber.webhook');
     });
 

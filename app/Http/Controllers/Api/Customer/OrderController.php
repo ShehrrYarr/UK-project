@@ -50,11 +50,11 @@ class OrderController extends Controller
             throw new PosException('Sign in to use your points.', 'signed_out', 401);
         }
         $online = $this->checkout->place($found, $data, $this->customer(), $replaces);
-        $secret = $this->checkout->secret($online);
+        $pay = $this->checkout->toPay($online);
 
         return response()->json([
             'token' => $online->token, 'stage' => (new TrackedOrder($online))->stage(),
-            'pay' => $secret === null ? null : ['gateway' => $online->payment_gateway, 'public_key' => $this->checkout->payments($found)['public_key'], 'secret' => $secret, 'amount' => $online->chargePence()],
+            'pay' => $pay === null ? null : $pay + ['amount' => $online->chargePence()],
         ]);
     }
 

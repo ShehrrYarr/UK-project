@@ -146,7 +146,7 @@ In Settings, logged in as Super Admin:
 
 | Service | Needed for | Webhook to add in that service |
 |---|---|---|
-| Stripe | Card, Apple Pay and Google Pay | Shown in Settings. Apple Pay and Google Pay also need the domain registered in Stripe |
+| Stripe | Card, Apple Pay and Google Pay. One account for all branches, or several | Shown in Settings, one address per account. Then choose the account of each branch there. Apple Pay and Google Pay also need the domain registered in Stripe |
 | Uber Direct | Couriers | Shown in Settings |
 | Twilio | Text messages | None |
 

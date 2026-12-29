@@ -18,6 +18,7 @@ use App\Models\ShopStock;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\Storefront;
+use App\Models\StripeAccount;
 use App\Models\Tenant;
 use App\Models\Till;
 use App\Models\User;
@@ -175,21 +176,24 @@ class DemoTest extends TestCase
         $demo = $this->demo();
         $real = $this->real();
         $this->app['env'] = 'production';
-        $gateway = fn (Tenant $tenant) => $this->context()->runAs($tenant, fn () => app(GatewayFactory::class)->current());
+        $gateway = fn (Tenant $tenant) => $this->context()->runAs($tenant, fn () => app(GatewayFactory::class)->forShop(Shop::first() ?? new Shop));
         $this->assertInstanceOf(SimulatedGateway::class, $gateway($demo));
         $this->assertNull($gateway($real));
         $this->withoutMiddleware(ValidateCsrfToken::class)->post("/{$real->slug}/order/".str_repeat('a', 40).'/test-payment')->assertNotFound();
 
         // Not even keys that got in some other way are used for the demo.
         $this->context()->runAs($demo, function () {
-            Integration::create(['provider' => 'stripe', 'credentials' => ['public_key' => 'pk_live_x', 'secret_key' => 'sk_live_x'], 'is_active' => true]);
-            $this->assertInstanceOf(SimulatedGateway::class, app(GatewayFactory::class)->current());
-            Integration::query()->delete();
+            $shop = Shop::firstOrFail();
+            $shop->update(['stripe_account_id' => StripeAccount::create(['name' => 'Main', 'credentials' => ['public_key' => 'pk_live_x', 'secret_key' => 'sk_live_x']])->id]);
+            $this->assertInstanceOf(SimulatedGateway::class, app(GatewayFactory::class)->forShop($shop));
+            $shop->update(['stripe_account_id' => null]);
+            StripeAccount::query()->delete();
         });
 
         $this->context()->set($demo);
         $this->actingAs(DemoLogins::find('owner'), 'web');
-        Volt::test('tenant.settings')->set('stripe.public_key', 'pk_live_abc')->set('stripe.secret_key', 'sk_live_abc')->call('saveStripe')->assertDispatched('toast', type: 'info');
+        Volt::test('tenant.stripe-accounts')->set('form', ['name' => 'Main', 'public_key' => 'pk_live_abc', 'secret_key' => 'sk_live_abc', 'webhook_secret' => ''])->call('save')->assertDispatched('toast', type: 'info');
+        $this->assertSame(0, StripeAccount::count());
         Volt::test('tenant.connections')->call('save', 'twilio')->assertDispatched('toast', type: 'info');
         $this->assertSame(0, Integration::count());
     }

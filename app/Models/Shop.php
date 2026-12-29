@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -138,6 +139,12 @@ class Shop extends TenantModel
         $closes = $day->setTimeFromTimeString($row->closes);
 
         return [$opens, $closes->lte($opens) ? $closes->addDay() : $closes];
+    }
+
+    /** Where card payments made online go. Null: this branch takes none. */
+    public function stripeAccount(): BelongsTo
+    {
+        return $this->belongsTo(StripeAccount::class);
     }
 
     public function tills(): HasMany

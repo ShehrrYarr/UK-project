@@ -110,7 +110,7 @@ class DemoOrdersSeeder extends Seeder
         $this->tenant = Tenant::where('slug', 'burger-craft-uk')->firstOrFail();
         $this->context->runAs($this->tenant, function () use ($gateways) {
             // Only with test payments, so a brand's real Stripe account is never touched.
-            if (Customer::where('email', 'mia@example.com')->exists() || ! $gateways->current() instanceof SimulatedGateway) {
+            if (Customer::where('email', 'mia@example.com')->exists() || ! $gateways->forShop(Shop::firstOrFail()) instanceof SimulatedGateway) {
                 return;
             }
             config(['mail.default' => 'array']); // nobody is told about made-up orders

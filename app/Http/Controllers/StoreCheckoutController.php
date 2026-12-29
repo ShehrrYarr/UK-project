@@ -9,6 +9,7 @@ use App\Models\Integration;
 use App\Models\OnlineOrder;
 use App\Models\PromoCode;
 use App\Models\Shop;
+use App\Models\StripeAccount;
 use App\Payments\SimulatedGateway;
 use App\Payments\StripeGateway;
 use App\Services\CheckoutRewards;
@@ -79,7 +80,7 @@ class StoreCheckoutController extends Controller
         $online = $this->checkout->place($shop, $data, $customer, $this->visit->lastToken());
         $this->visit->remember($online);
 
-        return response()->json(['token' => $online->token, 'track' => route('store.order', ['token' => $online->token]), 'secret' => $this->checkout->secret($online)]);
+        return response()->json(['token' => $online->token, 'track' => route('store.order', ['token' => $online->token]), 'secret' => $this->checkout->toPay($online)['secret'] ?? null]);
     }
 
     public function track(string $token): Response
@@ -112,14 +113,14 @@ class StoreCheckoutController extends Controller
     }
 
     /** Stripe tells us about a payment even when the customer has closed the page. */
-    public function stripeWebhook(Request $request): JsonResponse
+    public function stripeWebhook(Request $request, int $account): JsonResponse
     {
-        $secret = Integration::where('provider', 'stripe')->first()?->credentials['webhook_secret'] ?? '';
-        abort_unless(StripeGateway::signatureIsValid($request->getContent(), (string) $request->header('Stripe-Signature'), $secret), 400);
+        $account = StripeAccount::findOrFail($account);
+        abort_unless(StripeGateway::signatureIsValid($request->getContent(), (string) $request->header('Stripe-Signature'), $account->credentials['webhook_secret'] ?? ''), 400);
 
         $ref = $request->json('data.object.id');
         if ($request->json('type') === 'payment_intent.amount_capturable_updated' && is_string($ref)
-            && $online = OnlineOrder::where('payment_gateway', 'stripe')->where('payment_ref', $ref)->first()) {
+            && $online = $account->onlineOrders()->where('payment_ref', $ref)->first()) {
             // The message only says where to look; what was paid comes from Stripe itself.
             $this->orders->confirmPayment($online);
         }

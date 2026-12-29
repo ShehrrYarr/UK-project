@@ -83,7 +83,7 @@ Agreed with the owner on 27 December 2026.
 | Choosing a shop | Browser location, postcode or picking by hand, from a list and map, nearest first |
 | Delivery area | Each shop uses distance bands or postcodes, each with a fee and a minimum order |
 | Delivery | Own drivers (Driver role; staff can update orders too) and Uber Direct with the brand's own keys |
-| Payment | Card through the brand's own Stripe account; each shop can also allow paying in person |
+| Payment | Card through the brand's own Stripe accounts, one for all branches or different ones (Phase 29); each shop can also allow paying in person |
 | Customers | Guest checkout with an optional account |
 | Menu | The shop's own menu at its takeaway price; an item can be hidden online or have an online price |
 | New orders | Each shop accepts automatically or by hand |
@@ -122,7 +122,7 @@ The storefront has its own styles. Admin, POS and kitchen pages stay pure Herozi
   (`online_orders.seen_at`). It uses plain requests, so it can never reload the till.
 - `php artisan online:tend` closes orders that ran out of time and repeats card payments that were interrupted.
   The live server must run `php artisan schedule:run` every minute.
-- Without Stripe keys, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
+- While a brand has no Stripe account at all, development uses a simulated card payment. It only exists when `APP_ENV` is `local` or `testing`,
   so the live server must have `APP_ENV=production`. The demo brand is the one exception.
 - Stripe, courier and SMS keys are stored encrypted with `APP_KEY`. Keep that key safe: without it they must be entered again.
 
@@ -453,3 +453,25 @@ Checked on 29 December 2026 on the Fire HD 10 against a test server on the PC: s
 The whole test suite passes: 279 tests here, and the tests of the app.
 
 Not checked: a real card reader (no company is chosen), a real receipt printer, a real 21 to 32 inch screen, the full lock, scanning the store link or the kiosk's code with a real camera, a full day without stopping, and the app against a server with HTTPS or on a brand's own domain. Before the first shop gets the app it needs its own signing key.
+
+## Stripe accounts per branch (Phase 29)
+
+Agreed with the owner on 30 December 2026.
+
+| Area | Decision |
+|---|---|
+| Accounts | A brand saves one or more Stripe accounts with a name. Each branch uses one of them; several branches can share one |
+| Branch without an account | No card payment there. It never falls back to another account, so money cannot land in the wrong one |
+| Who | Only the Super Admin sees and changes accounts. A Shop Admin sees whether the branch takes cards, not the account |
+| Test and live | One set of keys per account at a time. Test keys are marked in Settings and at the checkout |
+| Where customers pay | The website, and the customer app through Stripe's payment sheet (built in the app's own project) |
+
+How it works:
+
+- **An order remembers its account** (`online_orders.stripe_account_id`). Taking, releasing and refunding always use that one, also after the branch changed to another or the account was turned off.
+- **Every account has its own webhook address**, `/{brand}/stripe/webhook/{account}`, and its own signing secret. One account can never confirm an order of another.
+- **New keys are refused while an order is still being paid with the old ones** and the new keys cannot finish it. After a change from test to live keys, older card orders can only be refunded in Stripe itself.
+- Changing the publishable key clears the old signing secret, because it belongs to another webhook.
+- An account that a branch or an order uses can be turned off, not deleted.
+- In development a brand without any account still pays with the simulated card. Once it has an account, a branch without one takes no cards, as on the live server.
+- **The demo brand never uses Stripe**, because anyone can log in to it. To try Stripe, make a normal brand.

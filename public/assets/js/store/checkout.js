@@ -45,6 +45,7 @@
       stale: false,
       busy: false,
       cardReady: false,
+      cardFailed: false,
 
       init() {
         this.$watch('form', (form) => sessionStorage.setItem(this.detailsKey, JSON.stringify({ form, searched: config.postcode })));
@@ -119,7 +120,9 @@
           appearance: { variables: { colorPrimary: css('--brand'), colorText: css('--text'), colorBackground: css('--field'), borderRadius: css('--radius'), fontSizeBase: '16px' } },
         }));
         this.cardElement = Alpine.raw(this.elements.create('payment', { layout: 'tabs' }));
-        this.cardElement.on('ready', () => { this.cardReady = true; });
+        this.cardElement.on('ready', () => { this.cardReady = !this.cardFailed; });
+        // For example a mistake in the shop's keys, which would otherwise leave an empty box.
+        this.cardElement.on('loaderror', () => { this.cardFailed = true; this.cardReady = false; });
         this.cardElement.mount(this.$refs.card);
       },
       useAddress(address) { Object.assign(this.form, pickAddress(address)); this.errors = {}; this.postcodeTyped(); this.checkPostcode(); },

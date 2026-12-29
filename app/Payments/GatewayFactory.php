@@ -2,37 +2,40 @@
 
 namespace App\Payments;
 
-use App\Models\Integration;
+use App\Models\OnlineOrder;
+use App\Models\Shop;
+use App\Models\StripeAccount;
 use App\Tenancy\TenantContext;
 
-/** The current brand's way of taking card payments online. */
+/** Finds the card payment account of a branch, or of an order that was already placed. */
 class GatewayFactory
 {
     public function __construct(private TenantContext $context) {}
 
-    /** Null when the brand has not set up card payments. */
-    public function current(): ?PaymentGateway
+    /** Null when this branch takes no cards online. It never falls back to another account, because that is someone else's money. */
+    public function forShop(Shop $shop): ?PaymentGateway
     {
-        $stripe = Integration::active('stripe');
-        if ($stripe) {
-            return new StripeGateway($stripe->credentials['public_key'], $stripe->credentials['secret_key']);
-        }
-
-        return $this->maySimulate() ? app(SimulatedGateway::class) : null;
-    }
-
-    /** The gateway an order was started with, even if the brand has changed its settings since. */
-    public function named(string $name): PaymentGateway
-    {
-        if ($name === 'simulated' && $this->maySimulate()) {
+        // Anyone can log in to the demo brand, so it never uses a real account.
+        if ($this->context->tenant()?->is_demo) {
             return app(SimulatedGateway::class);
         }
-        $stripe = $name === 'stripe' ? Integration::where('provider', 'stripe')->first() : null;
-        if (! $stripe) {
-            throw new PaymentFailed('The card payment account for this order is no longer connected.');
+        if ($shop->stripeAccount) {
+            return $shop->stripeAccount->is_active ? $shop->stripeAccount->gateway() : null;
         }
 
-        return new StripeGateway($stripe->credentials['public_key'], $stripe->credentials['secret_key']);
+        return $this->maySimulate() && ! StripeAccount::exists() ? app(SimulatedGateway::class) : null;
+    }
+
+    /** The account an order was started with, even if the branch uses another one since. */
+    public function forOrder(OnlineOrder $online): PaymentGateway
+    {
+        if ($online->payment_gateway === 'simulated' && $this->maySimulate()) {
+            return app(SimulatedGateway::class);
+        }
+        if ($online->payment_gateway === 'stripe' && $online->stripeAccount) {
+            return $online->stripeAccount->gateway();
+        }
+        throw new PaymentFailed('The card payment account for this order is no longer connected.');
     }
 
     private function maySimulate(): bool

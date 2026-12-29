@@ -119,7 +119,7 @@
           mode: 'payment', currency: 'gbp', amount: this.amount(), captureMethod: 'manual', paymentMethodTypes: ['card'], locale: 'en-GB',
           appearance: { variables: { colorPrimary: css('--brand'), colorText: css('--text'), colorBackground: css('--field'), borderRadius: css('--radius'), fontSizeBase: '16px' } },
         }));
-        this.cardElement = Alpine.raw(this.elements.create('payment', { layout: 'tabs' }));
+        this.cardElement = Alpine.raw(this.elements.create('payment', { layout: 'tabs', wallets: { link: 'never' } }));
         this.cardElement.on('ready', () => { this.cardReady = !this.cardFailed; });
         // For example a mistake in the shop's keys, which would otherwise leave an empty box.
         this.cardElement.on('loaderror', () => { this.cardFailed = true; this.cardReady = false; });

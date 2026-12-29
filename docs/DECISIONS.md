@@ -474,4 +474,4 @@ How it works:
 - Changing the publishable key clears the old signing secret, because it belongs to another webhook.
 - An account that a branch or an order uses can be turned off, not deleted.
 - In development a brand without any account still pays with the simulated card. Once it has an account, a branch without one takes no cards, as on the live server.
-- **The demo brand never uses Stripe**, because anyone can log in to it. To try Stripe, make a normal brand.
+- **The demo brand takes Stripe test keys, never live ones**, and everyone who logs in to it can change them (the owner's choice). Live keys are refused before Stripe is asked, and would not be used if they got in. Without any account the demo keeps its pretend card. Resetting the demo removes the accounts.

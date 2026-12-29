@@ -33,6 +33,7 @@ new class extends Component
         return [
             'accounts' => StripeAccount::withCount(['shops', 'onlineOrders'])->orderBy('name')->get(),
             'shops' => Shop::orderBy('name')->get(['id', 'name', 'online_enabled', 'stripe_account_id']),
+            'isDemo' => app(TenantContext::class)->tenant()->is_demo,
             'current' => $this->editing ? StripeAccount::find($this->editing) : null,
         ];
     }
@@ -47,9 +48,6 @@ new class extends Component
 
     public function save(): void
     {
-        if ($this->isDemo()) {
-            return;
-        }
         $saved = $this->editing ? StripeAccount::findOrFail($this->editing) : null;
         $this->form = array_map(fn ($value) => trim((string) $value), $this->form);
         $required = $saved ? 'nullable' : 'required';
@@ -68,6 +66,12 @@ new class extends Component
         $keys = array_filter(array_intersect_key($data, ['public_key' => 1, 'secret_key' => 1, 'webhook_secret' => 1])) + $old + ['webhook_secret' => ''];
         if (StripeGateway::isTestKey($keys['public_key']) !== StripeGateway::isTestKey($keys['secret_key'])) {
             $this->addError('form.secret_key', 'One key is for testing and the other is live. Use two keys of the same kind.');
+
+            return;
+        }
+        // Anyone can log in to the demo. Asked before Stripe is, so that nobody can try out live keys here.
+        if (app(TenantContext::class)->tenant()->is_demo && ! StripeGateway::isTestKey($keys['secret_key'])) {
+            $this->addError('form.secret_key', 'The demo only takes test keys. They start with pk_test_ and sk_test_.');
 
             return;
         }
@@ -133,9 +137,6 @@ new class extends Component
 
     public function saveBranches(): void
     {
-        if ($this->isDemo()) {
-            return;
-        }
         $known = StripeAccount::pluck('id')->all();
         $this->validate(['branches' => 'array', 'branches.*' => ['nullable', Rule::in($known)]], ['branches.*' => 'This account does not exist any more. Choose another one.']);
         DB::transaction(function () {
@@ -146,16 +147,6 @@ new class extends Component
             }
         });
         $this->toast('Branches saved. New orders use these accounts.');
-    }
-
-    private function isDemo(): bool
-    {
-        if (! app(TenantContext::class)->tenant()->is_demo) {
-            return false;
-        }
-        $this->toast('Anyone can log in to the demo, so it does not store real keys. It uses test services instead.', 'info');
-
-        return true;
     }
 
     /** Why these keys cannot be saved, or null. */
@@ -194,6 +185,7 @@ new class extends Component
         </div>
         <div class="card-body">
             <p class="text-muted">Customers pay online with a card, Apple Pay or Google Pay, and the money goes straight to the Stripe account of the branch they order from. A card is only reserved when the customer orders. It is charged when the shop accepts, and released if the shop rejects the order or does not answer in time.</p>
+            @if ($isDemo) <p class="text-warning">This is the demo: it only takes Stripe test keys, and everyone who logs in can change this page. Resetting the demo removes the accounts.</p> @endif
             @if ($accounts->isEmpty())
                 <p class="mb-0">No account yet. Add your first one to take cards online.</p>
             @else

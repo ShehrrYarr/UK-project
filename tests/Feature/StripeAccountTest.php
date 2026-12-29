@@ -162,6 +162,22 @@ class StripeAccountTest extends TestCase
         $this->assertSame(["sk_test_main capture {$online->payment_ref}", "sk_test_main refund {$online->payment_ref}"], $this->asked);
     }
 
+    public function test_late_orders_of_two_accounts_are_released_together(): void
+    {
+        [$main, $north, $leeds] = [$this->account('Main'), $this->account('North'), $this->branch('LDS')];
+        $this->shop->update(['stripe_account_id' => $main->id]);
+        $leeds->update(['stripe_account_id' => $north->id]);
+        $orders = [$this->orderAt($this->shop), $this->orderAt($leeds)];
+        foreach ($orders as $online) {
+            $this->payAtStripe($online);
+            $this->getJson("/grill-house/order/{$online->token}/status")->assertOk();
+        }
+        $this->travel(10)->minutes();
+        $this->service()->tend();
+        $this->assertSame(['released', 'released'], array_map(fn (OnlineOrder $online) => $online->refresh()->payment_state, $orders));
+        $this->assertSame(["sk_test_main cancel {$orders[0]->payment_ref}", "sk_test_north cancel {$orders[1]->payment_ref}"], $this->asked);
+    }
+
     public function test_webhooks_of_other_brands_and_unknown_accounts_are_refused(): void
     {
         $main = $this->account('Main');

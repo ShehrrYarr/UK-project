@@ -181,21 +181,44 @@ class DemoTest extends TestCase
         $this->assertNull($gateway($real));
         $this->withoutMiddleware(ValidateCsrfToken::class)->post("/{$real->slug}/order/".str_repeat('a', 40).'/test-payment')->assertNotFound();
 
-        // Not even keys that got in some other way are used for the demo.
+        // Not even live keys that got in some other way are used for the demo.
         $this->context()->runAs($demo, function () {
             $shop = Shop::firstOrFail();
             $shop->update(['stripe_account_id' => StripeAccount::create(['name' => 'Main', 'credentials' => ['public_key' => 'pk_live_x', 'secret_key' => 'sk_live_x']])->id]);
-            $this->assertInstanceOf(SimulatedGateway::class, app(GatewayFactory::class)->forShop($shop));
+            $this->assertNull(app(GatewayFactory::class)->forShop($shop));
             $shop->update(['stripe_account_id' => null]);
             StripeAccount::query()->delete();
         });
 
         $this->context()->set($demo);
         $this->actingAs(DemoLogins::find('owner'), 'web');
-        Volt::test('tenant.stripe-accounts')->set('form', ['name' => 'Main', 'public_key' => 'pk_live_abc', 'secret_key' => 'sk_live_abc', 'webhook_secret' => ''])->call('save')->assertDispatched('toast', type: 'info');
-        $this->assertSame(0, StripeAccount::count());
         Volt::test('tenant.connections')->call('save', 'twilio')->assertDispatched('toast', type: 'info');
         $this->assertSame(0, Integration::count());
+    }
+
+    public function test_the_demo_takes_stripe_test_keys_but_never_live_ones(): void
+    {
+        $demo = $this->demo();
+        $this->app['env'] = 'production';
+        $this->context()->set($demo);
+        $this->actingAs(DemoLogins::find('owner'), 'web');
+        Http::fake(['https://api.stripe.com/*' => Http::response(['data' => []])]);
+        $form = fn (string $mode) => ['name' => 'Main', 'public_key' => "pk_{$mode}_abc", 'secret_key' => "sk_{$mode}_abc", 'webhook_secret' => ''];
+
+        $page = Volt::test('tenant.stripe-accounts')->assertSee('only takes Stripe test keys')->set('form', $form('live'))->call('save')->assertHasErrors('form.secret_key');
+        Http::assertNothingSent();
+        $page->set('form', $form('test'))->call('save')->assertHasNoErrors();
+        $account = StripeAccount::sole();
+
+        // One branch with the account and one without: only the first takes cards.
+        [$with, $without] = [Shop::firstOrFail(), Shop::create(['name' => 'Leeds', 'code' => 'LDS'])];
+        $page->set("branches.{$with->id}", (string) $account->id)->call('saveBranches')->assertHasNoErrors();
+        $this->assertSame('pk_test_abc', app(GatewayFactory::class)->forShop($with->refresh())->publicKey());
+        $this->assertNull(app(GatewayFactory::class)->forShop($without->refresh()));
+
+        // Live keys cannot take the place of test keys either.
+        $page->call('edit', $account->id)->set('form', $form('live'))->call('save')->assertHasErrors('form.secret_key');
+        $this->assertSame('sk_test_abc', $account->refresh()->credentials['secret_key']);
     }
 
     public function test_the_next_visitor_can_take_over_a_till_in_the_demo_only(): void

@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Models\Customer;
 use App\Models\User;
 use App\Tenancy\TenantContext;
 use Closure;
@@ -29,16 +30,18 @@ class Login
     }
 
     /**
-     * Checks a staff password for an app, which has no session. The brand must be set.
+     * Checks a password for an app, which has no session. The brand must be set.
+     *
+     * @param  array<string, mixed>  $also  what else must be true of the account
      *
      * @throws ValidationException
      */
-    public function check(string $email, string $password): User
+    public function check(string $email, string $password, string $guard = 'web', array $also = ['is_active' => true]): User|Customer
     {
-        $guard = Auth::guard('web');
-        $this->limited('web', $email, fn () => $guard->validate(['email' => $email, 'password' => $password, 'is_active' => true]));
+        $login = Auth::guard($guard);
+        $this->limited($guard, $email, fn () => $login->validate(['email' => $email, 'password' => $password] + $also));
 
-        return $guard->getLastAttempted();
+        return $login->getLastAttempted();
     }
 
     /** @param  Closure(): bool  $try */

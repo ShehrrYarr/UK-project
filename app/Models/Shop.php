@@ -90,16 +90,16 @@ class Shop extends TenantModel
 
     public function isOpenFor(string $service, ?CarbonImmutable $at = null): bool
     {
-        $at = ($at ?? CarbonImmutable::now())->setTimezone(tenant_timezone());
+        return $this->openingAt($service, ($at ?? CarbonImmutable::now())->setTimezone(tenant_timezone())) !== null;
+    }
 
-        // Yesterday's hours can run past midnight.
-        foreach ([$at->startOfDay(), $at->subDay()->startOfDay()] as $day) {
-            if (($open = $this->openingOn($service, $day)) && $at->gte($open[0]) && $at->lt($open[1])) {
-                return true;
-            }
-        }
+    /** "11:00 to 02:45", or null when it does not open today. */
+    public function hoursToday(string $service): ?string
+    {
+        $now = CarbonImmutable::now()->setTimezone(tenant_timezone());
+        $hours = $this->openingAt($service, $now) ?? $this->openingOn($service, $now->startOfDay());
 
-        return false;
+        return $hours ? $hours[0]->format('H:i').' to '.$hours[1]->format('H:i') : null;
     }
 
     public function nextOpening(string $service, ?CarbonImmutable $at = null): ?CarbonImmutable
@@ -108,6 +108,19 @@ class Shop extends TenantModel
         for ($i = 0; $i <= 14; $i++) {
             if (($open = $this->openingOn($service, $at->startOfDay()->addDays($i))) && $open[0]->gt($at)) {
                 return $open[0];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable}|null the opening and closing times that this local moment is between */
+    private function openingAt(string $service, CarbonImmutable $at): ?array
+    {
+        // Yesterday's hours can run past midnight.
+        foreach ([$at->startOfDay(), $at->subDay()->startOfDay()] as $day) {
+            if (($open = $this->openingOn($service, $day)) && $at->gte($open[0]) && $at->lt($open[1])) {
+                return $open;
             }
         }
 

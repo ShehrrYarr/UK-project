@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\MenuItem;
 use App\Models\Shop;
 use App\Models\ShopStock;
 use App\Support\Decimal;
+use Illuminate\Support\Collection;
 
 /**
  * The shop's menu as customers see it: online prices, no hidden items, only automatic fees.
@@ -65,10 +67,33 @@ class OnlineMenu
         foreach ($catalog['groups'] as $g => $group) {
             $catalog['groups'][$g]['modifiers'] = array_map(fn (array $modifier) => array_diff_key($modifier, ['ingredient_id' => 1, 'ingredient_qty' => 1]), $group['modifiers']);
         }
-        $shown = array_flip(array_column(array_filter($catalog['items'], fn (array $item) => ! $item['hidden']), 'category_id'));
-        $catalog['categories'] = array_values(array_filter($catalog['categories'], fn (array $category) => isset($shown[$category['id']])));
+        $shown = $photos = [];
+        foreach ($catalog['items'] as $item) {
+            if (! $item['hidden']) {
+                $shown[$item['category_id']] = true;
+                $photos[$item['category_id']] ??= $item['image'];
+            }
+        }
+        $details = Category::where('shop_id', $shop->id)->get(['id', 'description', 'image_path'])->keyBy('id');
+        $catalog['categories'] = array_values(array_map(fn (array $category) => $category + [
+            'description' => $details[$category['id']]->description,
+            'image' => $details[$category['id']]->image_path ? asset('storage/'.$details[$category['id']]->image_path) : $photos[$category['id']],
+        ], array_filter($catalog['categories'], fn (array $category) => isset($shown[$category['id']]))));
 
         return ['hash' => $hash] + $catalog;
+    }
+
+    /**
+     * The shop's "Most liked" and "Featured" dishes, in the order it chose. Empty lists are left out.
+     *
+     * @param  Collection<int, array<string, mixed>>  $items  what customers can order
+     * @return Collection<int, array{id: string, name: string, highlight: true, items: Collection<int, array<string, mixed>>}>
+     */
+    public static function highlights(Collection $items, int $count = MenuItem::MAX_HIGHLIGHTS): Collection
+    {
+        return collect(MenuItem::HIGHLIGHTS)
+            ->map(fn (string $name, string $list) => ['id' => $list, 'name' => $name, 'highlight' => true, 'items' => $items->whereNotNull($list)->sortBy($list)->take($count)->values()])
+            ->filter(fn (array $list) => $list['items']->isNotEmpty())->values();
     }
 
     /** @return array<int, true> only for shops that refuse sales when ingredients run out */

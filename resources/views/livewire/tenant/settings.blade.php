@@ -31,6 +31,12 @@ new #[Title('Settings')] class extends Component
 
     public $secondImage = null;
 
+    /** Shown on the home screen of the customer app. */
+    public $bannerImage = null;
+
+    /** @var array<int, mixed> by the offer's place in the list */
+    public array $offerImages = [];
+
     /** Only what was typed just now. Saved keys never come back to the browser. @var array<string, string> */
     public array $stripe = ['public_key' => '', 'secret_key' => '', 'webhook_secret' => ''];
 
@@ -104,8 +110,8 @@ new #[Title('Settings')] class extends Component
 
     public function addOffer(): void
     {
-        if (count($this->content['offers']) < 4) {
-            $this->content['offers'][] = ['title' => '', 'text' => '', 'code' => ''];
+        if (count($this->content['offers']) < Storefront::MAX_OFFERS) {
+            $this->content['offers'][] = ['title' => '', 'text' => '', 'code' => '', 'last_day' => '', 'image' => null];
         }
     }
 
@@ -114,6 +120,34 @@ new #[Title('Settings')] class extends Component
         unset($this->content['offers'][$index]);
         $this->content['offers'] = array_values($this->content['offers']);
         $this->saveDraft();
+    }
+
+    /** Offer pictures and banners become part of the draft with "Save draft", like the text next to them. */
+    public function updatedOfferImages($file, string $index): void
+    {
+        abort_unless(isset($this->content['offers'][$index]), 404);
+        $this->content['offers'][$index]['image'] = $this->storePicture("offerImages.{$index}");
+        $this->reset('offerImages');
+    }
+
+    public function removeOfferImage(int $index): void
+    {
+        abort_unless(isset($this->content['offers'][$index]), 404);
+        $this->content['offers'][$index]['image'] = null;
+    }
+
+    public function updatedBannerImage(): void
+    {
+        if (count($this->content['banners']) < Storefront::MAX_BANNERS) {
+            $this->content['banners'][] = ['title' => '', 'image' => $this->storePicture('bannerImage')];
+        }
+        $this->reset('bannerImage');
+    }
+
+    public function removeBanner(int $index): void
+    {
+        unset($this->content['banners'][$index]);
+        $this->content['banners'] = array_values($this->content['banners']);
     }
 
     public function saveDraft(): void
@@ -127,7 +161,10 @@ new #[Title('Settings')] class extends Component
             'content.announcement' => 'nullable|string|max:120',
             'content.about_title' => 'nullable|string|max:60',
             'content.about_text' => 'nullable|string|max:1200',
-            'content.offers' => 'array|max:4',
+            'content.offers' => 'array|max:'.Storefront::MAX_OFFERS,
+            'content.offers.*.last_day' => 'nullable|date_format:Y-m-d',
+            'content.banners' => 'array|max:'.Storefront::MAX_BANNERS,
+            'content.banners.*.title' => 'nullable|string|max:80',
             'content.offers.*.title' => 'required|string|max:40',
             'content.offers.*.text' => 'nullable|string|max:120',
             'content.offers.*.code' => 'nullable|string|max:30',
@@ -138,6 +175,7 @@ new #[Title('Settings')] class extends Component
         ], [], [
             'content.headline' => 'headline', 'content.subheadline' => 'text under the headline', 'content.announcement' => 'announcement',
             'content.about_title' => 'title', 'content.about_text' => 'text', 'content.offers.*.title' => 'offer title', 'content.offers.*.text' => 'offer text',
+            'content.offers.*.last_day' => 'last day', 'content.banners.*.title' => 'banner text',
             'content.instagram' => 'Instagram link', 'content.facebook' => 'Facebook link', 'content.tiktok' => 'TikTok link',
         ]);
 
@@ -147,6 +185,10 @@ new #[Title('Settings')] class extends Component
         foreach (['hero_image', 'second_image'] as $key) {
             $this->content[$key] = $this->content[$key] === null ? null : ($images[$key] ?? null);
         }
+        $this->content['offers'] = array_map(fn (array $offer) => ['title' => $offer['title'], 'text' => $offer['text'] ?? '', 'code' => $offer['code'] ?? '',
+            'last_day' => $offer['last_day'] ?? '', 'image' => $this->ownPicture($offer['image'] ?? null, $storefront)], array_values($this->content['offers']));
+        $this->content['banners'] = array_values(array_filter(array_map(fn (array $banner) => ['title' => $banner['title'] ?? '', 'image' => $this->ownPicture($banner['image'] ?? null, $storefront)],
+            $this->content['banners']), fn (array $banner) => $banner['image'] !== null));
         $storefront->update(['template' => $this->template, 'content' => array_intersect_key($this->content, Storefront::blankContent())]);
         $this->version++;
     }
@@ -221,10 +263,25 @@ new #[Title('Settings')] class extends Component
         $this->toast($stripe->is_active ? 'Card payments are on.' : 'Card payments are off.');
     }
 
+    private function storePicture(string $property): string
+    {
+        $this->validate([$property => 'image|mimes:jpg,jpeg,png,webp|max:4096'], [], [$property => 'picture']);
+
+        return data_get($this, $property)->store('storefront/'.app(TenantContext::class)->tenantId(), 'public');
+    }
+
+    /** The browser sends the list back, so only accept a picture this brand uploaded or already uses. */
+    private function ownPicture(?string $path, Storefront $storefront): ?string
+    {
+        $used = array_column([...$storefront->content['offers'] ?? [], ...$storefront->content['banners'] ?? []], 'image');
+        $mine = $path !== null && preg_match('#^storefront/'.app(TenantContext::class)->tenantId().'/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)$#', $path) && Storage::disk('public')->exists($path);
+
+        return $mine || in_array($path, $used, true) ? $path : null;
+    }
+
     private function storeImage(string $which): void
     {
-        $this->validate(["{$which}Image" => 'image|mimes:jpg,jpeg,png,webp|max:4096'], [], ["{$which}Image" => 'picture']);
-        $path = $this->{"{$which}Image"}->store('storefront/'.app(TenantContext::class)->tenantId(), 'public');
+        $path = $this->storePicture("{$which}Image");
         $this->reset("{$which}Image");
         // The published page may still use the previous picture, so it stays on disk.
         $storefront = Storefront::current();
@@ -309,16 +366,42 @@ new #[Title('Settings')] class extends Component
                 </div>
                 <div class="card">
                     <div class="card-header hstack justify-content-between"><h5 class="card-title mb-0">Offers</h5>
-                        @if (count($content['offers']) < 4) <button type="button" class="btn btn-sm btn-light-primary" wire:click="addOffer"><i class="ri-add-line me-1"></i>Add offer</button> @endif</div>
+                        @if (count($content['offers']) < Storefront::MAX_OFFERS) <button type="button" class="btn btn-sm btn-light-primary" wire:click="addOffer"><i class="ri-add-line me-1"></i>Add offer</button> @endif</div>
                     <div class="card-body">
                         @forelse ($content['offers'] as $i => $offer)
-                            <div class="row g-2 align-items-start mb-3" wire:key="offer-{{ $i }}">
+                            <div class="row g-2 align-items-start mb-4" wire:key="offer-{{ $i }}">
                                 <x-ui.input col="col-sm-4" model="content.offers.{{ $i }}.title" placeholder="Title" aria-label="Offer title" maxlength="40" />
                                 <x-ui.input col="col-sm-5" model="content.offers.{{ $i }}.text" placeholder="What the customer gets" aria-label="Offer text" maxlength="120" />
                                 <x-ui.input col="col-8 col-sm-2" model="content.offers.{{ $i }}.code" placeholder="Code" aria-label="Promo code" maxlength="30" />
                                 <div class="col-4 col-sm-1 text-end"><x-ui.action icon="ri-delete-bin-line" color="danger" label="Remove offer" wire:click="removeOffer({{ $i }})" /></div>
+                                <x-ui.date col="col-sm-4" label="Last day" model="content.offers.{{ $i }}.last_day" hint="Empty means no end date." />
+                                <x-ui.field col="col-sm-8" label="Picture for the app" model="offerImages.{{ $i }}" hint="Square looks best, up to 4 MB.">
+                                    <div class="hstack gap-3">
+                                        @if ($offer['image'] ?? null) <img src="{{ asset('storage/'.$offer['image']) }}" alt="" class="rounded-2 object-fit-cover" width="64" height="64"> @endif
+                                        <input type="file" id="f-offerImages-{{ $i }}" class="form-control" wire:model="offerImages.{{ $i }}" accept="image/jpeg,image/png,image/webp">
+                                        @if ($offer['image'] ?? null) <x-ui.action icon="ri-close-line" color="danger" label="Remove picture" wire:click="removeOfferImage({{ $i }})" /> @endif
+                                    </div>
+                                </x-ui.field>
                             </div>
                         @empty <p class="text-muted mb-0">No offers on the front page.</p> @endforelse
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h5 class="card-title mb-0">Banners in the app</h5></div>
+                    <div class="card-body">
+                        <p class="text-muted">Large pictures at the top of the customer app's home screen, up to {{ Storefront::MAX_BANNERS }}. The app writes the text over the picture; leave it empty when the picture already has text. Without banners, the app shows your banner picture and headline.</p>
+                        @foreach ($content['banners'] as $i => $banner)
+                            <div class="hstack gap-3 mb-3" wire:key="banner-{{ $i }}-{{ $banner['image'] }}">
+                                <img src="{{ asset('storage/'.$banner['image']) }}" alt="" class="rounded-2 object-fit-cover" width="112" height="64">
+                                <x-ui.input col="flex-grow-1" model="content.banners.{{ $i }}.title" placeholder="Text on the banner" aria-label="Text on the banner" maxlength="80" />
+                                <x-ui.action icon="ri-delete-bin-line" color="danger" label="Remove banner" wire:click="removeBanner({{ $i }})" />
+                            </div>
+                        @endforeach
+                        @if (count($content['banners']) < Storefront::MAX_BANNERS)
+                            <x-ui.field col="mb-0" label="Add a banner" model="bannerImage" hint="Wide pictures, about 1200 by 900 pixels, up to 4 MB.">
+                                <input type="file" id="f-bannerImage" class="form-control" wire:model="bannerImage" accept="image/jpeg,image/png,image/webp">
+                            </x-ui.field>
+                        @endif
                     </div>
                 </div>
                 <div class="card">

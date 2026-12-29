@@ -284,6 +284,23 @@ final class DemoMenu
                 'Fries for the table' => [3, ['Fries' => '0', 'Peri-Peri Fries' => '0.50']], 'Four cans' => [4, ['Soft Drink Can' => '0', 'Diet Cola Can' => '0', 'Orange Can' => '0', 'Lemonade Can' => '0']]]],
     ];
 
+    /** Category => photo and text in the customer app. The dishes' own names decide the rest. */
+    public const CATEGORIES = [
+        'Meals' => ['burger-meal', 'A main with a side and a drink'],
+        'Beef Burgers' => ['burger-dark', 'Pressed onto a very hot grill'],
+        'Chicken Burgers' => ['item-chicken-burger', 'Crispy, grilled or hot'],
+        'Fish and Veggie' => ['item-falafel-burger', 'Falafel, halloumi, plant-based and fish'],
+        'Wraps' => ['item-wrap', 'Rolled to order'],
+        'Chicken' => ['wings', 'Tenders, wings and bites'],
+        'Sides' => ['item-loaded-fries', 'Fries, rings and things to share'],
+        'Salads' => ['item-chicken-salad', 'Fresh and crunchy'],
+        'Kids' => ['item-mini-burger', 'Smaller plates for smaller people'],
+        'Desserts' => ['item-sundae', 'Something sweet to finish'],
+        'Milkshakes' => ['item-shake-strawberry', 'Real ice cream and cold milk'],
+        'Drinks' => ['item-lemonade', 'Cold cans, juice, coffee and tea'],
+        'Dips' => ['item-dip-bbq', 'One for every side'],
+    ];
+
     /** The two lists customers see first, in order. */
     public const LIKED = ['Double Cheese Smash Burger', 'Peri-Peri Chicken Wrap', 'Loaded Fries', 'Classic Zinger Burger', 'Mozzarella Sticks', 'Family Box'];
 

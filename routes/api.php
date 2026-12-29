@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\Customer\AccountController;
+use App\Http\Controllers\Api\Customer\OrderController;
+use App\Http\Controllers\Api\Customer\StoreController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
@@ -47,5 +50,50 @@ Route::prefix('kitchen')->group(function () {
         Route::get('orders', 'orders');
         Route::post('orders/{order}/move', 'move');
         Route::post('orders/{order}/seen', 'seen');
+    });
+});
+
+// ---- The customer app: /api/v1/store/{brand}/... ----
+// Each limit counts on its own (the third part), so following an order never uses up someone's tries to sign in.
+Route::prefix('store/{brand}')->where(['token' => '[A-Za-z0-9]{40}'])->whereNumber(['shop', 'address'])->group(function () {
+    Route::middleware('store')->group(function () {
+        Route::controller(StoreController::class)->group(function () {
+            Route::get('/', 'home');
+            Route::post('shops-near', 'near')->middleware('throttle:40,1,app-postcode');
+            Route::get('shops/{shop}/menu', 'menu');
+        });
+
+        Route::controller(OrderController::class)->group(function () {
+            Route::post('promo', 'promo')->middleware('throttle:15,1,app-promo');
+            Route::post('shops/{shop}/delivery', 'delivery')->middleware('throttle:40,1,app-postcode');
+            Route::post('shops/{shop}/price', 'price')->middleware('throttle:120,1,app-price');
+            Route::post('shops/{shop}/orders', 'place')->middleware('throttle:30,1,app-order');
+            Route::get('orders/{token}', 'show');
+            Route::get('orders/{token}/status', 'status');
+            Route::post('orders/{token}/review', 'review')->middleware('throttle:20,1,app-review');
+            Route::post('orders/{token}/again', 'again')->middleware('throttle:30,1,app-again');
+            Route::post('orders/{token}/test-payment', 'testPayment')->middleware('throttle:30,1,app-order');
+        });
+
+        Route::prefix('account')->controller(AccountController::class)->group(function () {
+            Route::post('login', 'login')->middleware('throttle:20,1,app-login');
+            Route::post('register', 'register')->middleware('throttle:20,1,app-register');
+            Route::post('forgot', 'forgot')->middleware('throttle:5,1,app-forgot');
+        });
+    });
+
+    Route::middleware('store:customer')->group(function () {
+        Route::get('orders', [OrderController::class, 'index']);
+
+        Route::prefix('account')->controller(AccountController::class)->group(function () {
+            Route::get('/', 'show');
+            Route::post('logout', 'logout');
+            Route::delete('addresses/{address}', 'deleteAddress');
+            Route::middleware('throttle:20,1,app-account')->group(function () {
+                Route::post('details', 'update');
+                Route::post('password', 'password');
+                Route::post('delete', 'delete');
+            });
+        });
     });
 });

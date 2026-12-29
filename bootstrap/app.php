@@ -4,6 +4,7 @@ use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\EnsureGodMode;
 use App\Http\Middleware\EnsureShopAccess;
 use App\Http\Middleware\EnsureTenantAccess;
+use App\Http\Middleware\OpenStoreForApp;
 use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Http\Middleware\ServeBrandDomain;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'device' => AuthenticateDevice::class,
             'god' => EnsureGodMode::class,
+            'store' => OpenStoreForApp::class,
             'tenant' => ResolveTenantFromSlug::class,
             'tenant.access' => EnsureTenantAccess::class,
             'shop.access' => EnsureShopAccess::class,

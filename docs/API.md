@@ -1,6 +1,6 @@
 # API for the apps
 
-Version 1, for **Fryline POS** and **Fryline Kitchen**. The kiosk and customer apps will use the same sign-in and add their own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
+Version 1, for **Fryline POS**, **Fryline Kitchen** and the **customer app** of a brand. The customer app has its own sign-in and its own addresses, see [Customer app](#customer-app). A kiosk app will use the staff sign-in and add its own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
 
 - Send and accept JSON. Send `Accept: application/json`.
 - After signing in, send `Authorization: Bearer <token>` and `X-App-Version: 1.0.0` with every request.
@@ -105,6 +105,108 @@ The token stops working for the same reasons as a till's, except that a Shop Adm
 - An order has `id`, `order_no`, `status`, `type` (`Eat-In`, `Takeaway`, `Pickup`, `Delivery`), `placed_at`, `completed_at`, `cancel_reason`, `unpaid`, `paper_ticket`, `notes`, `online` (`name`, `delivery`, `due_at`, or `null`) and `items`.
 - An item has `id`, `name`, `quantity` as ordered, `refunded` (how many of those are cancelled), `modifiers` (`name`, `remove`), `notes`, `allergens` and `parts`, the dishes of a meal. The `quantity` of a part is for one meal.
 - `now` is the server's clock. Use it for timers, because the clock of a tablet may be wrong.
+
+## Customer app
+
+The app with which people order food from one brand. All addresses start with `/api/v1/store/{brand}`, where `{brand}` is the `slug` from the store link. Staff tokens do not work here, and a customer's token does not work for the till or the kitchen.
+
+- Everything below works for guests, unless it says **signed in**. Someone with an account also sends `Authorization: Bearer <token>`.
+- Money is whole pence. Times are UTC. The home answer has the brand's `timezone`.
+- The server holds all rules, the same ones as the website. **The app never calculates a price itself**, except to show one before the server answers.
+- Pictures are full addresses, or `null` when there is none.
+
+| Request | What it does |
+|---|---|
+| `GET /` | The home screen: `brand`, `colours`, `headline`, `announcement`, `banners`, `offers`, `about`, `social`, `points`, `links`, `shops` |
+| `POST /shops-near` | Shops, nearest first. Send `postcode`, or `lat` and `lng` |
+| `GET /shops/{shop}/menu` | The menu, ways to pay and opening hours of one shop |
+| `POST /shops/{shop}/delivery` | `postcode` to `fee` and `min_order`, or an error when the shop does not deliver there |
+| `POST /promo` | `code` to what it does |
+| `POST /shops/{shop}/price` | The price of a basket |
+| `POST /shops/{shop}/orders` | Sends an order |
+| `GET /orders/{token}` | One order. The token is the key to it, so also for guests |
+| `GET /orders/{token}/status` | Only `key` and `check_seconds` |
+| `POST /orders/{token}/review` | `rating` 1 to 5 and `comment`, when the order says `can_review` |
+| `POST /orders/{token}/test-payment` | Approves the payment, only while the brand has the test provider |
+| `GET /orders` | **Signed in.** The last 20 orders |
+| `POST /orders/{token}/again` | An old order as a new basket. `missing` counts the dishes that are gone. An order of an account needs that person's sign-in |
+
+### Home
+
+- `colours` has `brand` and `accent`, with `on_brand` and `on_accent` for text on them.
+- `banners` always has at least one. The app writes `title` over the picture; it can be empty.
+- `offers` have `title`, `text`, `code`, `last_day` (`YYYY-MM-DD` or `null`) and `image`. Ended offers are left out.
+- `points` is `null` when the brand has no scheme. Otherwise `step` points are worth `pence`, and `per_pound` points are earned per pound.
+- Each shop has `collection` and `delivery` with `on` (the shop offers it), `open` (now), `hours`, `minutes` and a `text` such as "Open now". **Show a service that is not available, with that text.**
+- Customers read "Pickup". `collection` is only its name in the API.
+
+### Menu
+
+- Send the `menu_hash` you have as `?hash=`. When nothing changed, `menu` is `null` and the answer is small.
+- `categories` have a text, a picture and the ids of their `items`. `highlights` are the lists Most liked and Featured. `suggestions` are dishes for "You might also like" in the basket.
+- An item with `only_in_meals` is not sold on its own. It is in the list because a meal offers it.
+- `groups` hold the extras: `min` and `max` (`null` is no limit) say how many to choose. `slots` are the choices of a meal, with an `upcharge` per option.
+- **`allergens` is `null` for a meal, because it depends on the dishes chosen in it.** Never show that as "none". The price answer has the allergens of every line, choices included.
+- `checkout` has `gateway` (`simulated` or `stripe`), `public_key`, `in_person` (whether people can pay at the shop or the door) and `promo_codes` (whether to show that field).
+
+### Price and order
+
+Both take `items`, each with `item_id`, `quantity`, `modifiers` (ids), `choices` (`slot_id`, `item_id`, `modifiers`) and `notes`.
+
+`price` also takes `service`, `postcode`, `promo` and `points`. It answers with `lines`, `subtotal`, `discount`, `discount_name`, `fees`, `total`, `vat`, `delivery`, `promo` and `points` (`usable`: the most this basket can use, `earns`).
+
+`orders` also takes:
+
+| Field | |
+|---|---|
+| `uuid` | Made once per order. Sending the same order again stores it once and gives the same `token` |
+| `service` | `collection` or `delivery`. The customer chooses, nothing is chosen beforehand |
+| `payment` | `card` or `in_person` |
+| `total` | The `total` the customer saw, without the tip. When it is not right any more, the order is refused with `menu_changed` |
+| `tip` | For the driver, only with delivery |
+| `name`, `phone`, `email`, `notes` | |
+| `address_line1`, `address_line2`, `town`, `postcode`, `delivery_notes` | Only for delivery |
+| `promo`, `points` | Points need a signed-in customer |
+| `replaces` | The `token` of a card order that was not paid, when the customer went back and changed something. Its promo code and points are given back first |
+
+The answer has `token`, `stage` and `pay`. `pay` is `null` when there is nothing to pay now. Otherwise it has the `secret` for Stripe's own payment sheet, which also handles Google Pay. With `gateway: simulated`, call `test-payment`. Card details never reach our server.
+
+### Following an order
+
+Ask `status` every `check_seconds`. Load the whole order only when `key` changed. Stop when `check_seconds` is `null`. `stage` is one of `awaiting_payment`, `placed`, `accepted`, `preparing`, `ready`, `out`, `done` and `cancelled`; an order that ran out of time or was refused is `cancelled`. `headline` and `detail` are ready to show, and `steps` say how far it is. `order_no` is `null` until the shop has accepted.
+
+### Account
+
+| Request | |
+|---|---|
+| `POST /account/register` | `name`, `phone`, `email`, `password` (at least 8 characters), `device_name` |
+| `POST /account/login` | `email`, `password`, `device_name` |
+| `POST /account/forgot` | `email`. The answer is the same whether or not there is an account. The link in the email opens the website |
+| `GET /account` | **Signed in**, as are all below: `customer`, `points` and saved `addresses` |
+| `POST /account/details` | `name`, `phone`, `email`. A new email address needs `current_password` |
+| `POST /account/password` | `current_password`, `password`. Signs out everywhere else and **answers with a new `token`** |
+| `DELETE /account/addresses/{id}` | |
+| `POST /account/logout` | This phone only |
+| `POST /account/delete` | `current_password`. Orders stay with the shop without the account |
+
+A token belongs to one customer of one brand and ends after 180 days without use. The server keeps only its hash.
+
+### Errors of the customer app
+
+They look like the errors below. `reason` can be:
+
+| Reason | Status | What the app does |
+|---|---|---|
+| `signed_out` | 401 | Forget the token and ask to sign in again |
+| `unknown_brand`, `store_closed`, `suspended` | 404, 404, 403 | Say that the store is not open |
+| `unknown_shop`, `unknown_order` | 404 | Choose another shop, or remove the order from the list |
+| `menu_changed` | 409 | Load the menu and the price again and show what changed |
+| `closed` | 409 | The shop does not take these orders now |
+| `already_sent` | 409 | Make a new `uuid` |
+| `delivery`, `below_minimum`, `promo`, `payment_method`, `out_of_stock` | 422 | Show the message at that part of the checkout |
+| `payment_failed` | 502 | Try again, or pay another way |
+
+Limits per minute for one internet address: sign in 20, sign up 20, forgotten password 5, promo codes 15, postcodes 40, orders 30, prices 120. Five wrong passwords for one email address also block it for a minute.
 
 ## Errors
 

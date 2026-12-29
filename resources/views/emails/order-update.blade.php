@@ -12,7 +12,7 @@
     <p style="margin:0 0 28px"><a href="{{ $link }}" style="display:inline-block;padding:13px 22px;background:#17171a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold">Follow your order</a></p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">
         @foreach ($online->priced['lines'] as $line)
-            @php($extras = [...array_column($line['modifiers'], 'name'), ...array_column($line['components'], 'name')])
+            @php($extras = \App\Support\TrackedOrder::extras($line))
             <tr><td style="padding:8px 0;border-top:1px solid #e4e4e7">{{ $line['quantity'] }} x {{ $line['name'] }}@if ($extras)<br><span style="color:#5c5c66;font-size:13px">{{ implode(', ', $extras) }}</span>@endif</td>
                 <td align="right" valign="top" style="padding:8px 0;border-top:1px solid #e4e4e7">{{ $money($line['amount']) }}</td></tr>
         @endforeach

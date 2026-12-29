@@ -315,3 +315,44 @@ Not tested yet: scanning the QR code with the camera by hand, a real phone (its 
 - **Meals count as the dishes in them** in the list of dishes to cook. Extras and removed ingredients are not split out there.
 - **A disconnected screen hides the orders** at its next request, within a few seconds, and asks for a new sign-in, with the reason. A screen without a connection keeps showing its last orders until then.
 - **"Ready" tells an online customer straight away**, by email or text, as on the website. Undo corrects the tracking page but cannot call the message back.
+
+## The customer app (Phase 23)
+
+Agreed with the owner on 28 December 2026. The owner's pictures of another restaurant's app decide the look: a home screen with banners and offers, a menu by category, a basket, checkout and orders. **The website decides how it works.** Where the two differ, the website wins.
+
+| Area | Decision |
+|---|---|
+| Brands | One app per brand, with its own name, icon and colours. The first one is for the demo brand |
+| Order of work | The API first, then the Android app |
+| Check-in at the shop | Not for now. The kitchen starts once the shop accepts, as on the website |
+| Pictures | Added in the admin: banners and offers under Settings, Website; a photo and a short text per category under Menu |
+| Suggestions | In the basket only, called "You might also like", from Most liked and Featured. No offer to turn a dish into a meal |
+| Notifications | Later. Version 1 updates the order while the app is open |
+| Phones | Android first, as an APK file. iPhone later |
+| Demo app | Called Burger Craft, with a burger icon in the brand's colours |
+| Paying by card | The demo's test payment. Real cards and Google Pay through Stripe before the first real brand gets an app |
+
+Also not in version 1: donations, a rewards arcade, a message centre and surveys.
+
+### The server side
+
+- **`StoreCheckout`, `CustomerAccounts` and `StoreContent` hold the rules** for the website and the app, so they cannot differ.
+- **`customer_tokens` is separate from the staff devices.** One token is one phone of one customer. A new password ends them all.
+- **"You might also like" and not "People also added"**: the second is a claim about other customers, which must be true by UK law.
+- **A meal has no allergen list until its dishes are chosen.** An empty list would read as "free of allergens".
+- **The server says how often the app asks about an order.** It can be changed for every phone without a new app.
+- **Following an order uses its secret token**, as on the website, so guests can do it too. `ShopPulse` is not used, because it would show outsiders how busy a shop is.
+- **Banners and offers are published together with the website's texts.** An offer disappears by itself after its last day, on the website too.
+- **Without pictures the app still looks complete:** the front page picture is the banner, and a category shows its first dish that has a photo.
+- **Every kind of limit counts on its own**, so checking prices never uses up someone's tries to sign in.
+- **An existing demo brand gets its app pictures** when `DemoStorefrontSeeder` runs again. It adds pictures only where there are none.
+- **A guest's order can be ordered again with its token**, also after signing in. An order of an account only by that person.
+
+### The app
+
+- **It is its own repository**, `USFMS\UserApp`. A brand is a folder with a name, colours and pictures, so another brand's app needs no other code. Its address stays out of Git.
+- **An order is stored once, whatever happens.** It gets its `uuid` before it is sent and is kept on the phone. Without an answer the app says that it does not know, and orders nothing else until that is settled.
+- **With a real card provider the app offers only paying at the shop or the door**, until Stripe's payment screen is built.
+- **A code that turns out not to be for this person is taken off** at the checkout, with the reason and the new total.
+- **Signing out clears the person's orders, details and addresses** from the phone.
+- **Each brand's app needs its own signing key** before customers get it. It cannot be changed later without everyone installing the app again.

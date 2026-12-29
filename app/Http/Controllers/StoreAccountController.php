@@ -4,26 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Auth\Login;
 use App\Http\Controllers\Concerns\ServesStorefront;
-use App\Mail\PasswordReset;
 use App\Models\Customer;
 use App\Models\Shop;
+use App\Services\CustomerAccounts;
 use App\Services\LoyaltyService;
 use App\Support\CurrentCustomer;
-use App\Support\DemoLogins;
 use App\Support\ResetToken;
 use App\Support\StoreVisit;
-use App\Tenancy\TenantContext;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 /** Customer accounts: optional, and separate for every brand. */
@@ -31,7 +24,7 @@ class StoreAccountController extends Controller
 {
     use ServesStorefront;
 
-    public function __construct(private TenantContext $context, private CurrentCustomer $current) {}
+    public function __construct(private CustomerAccounts $accounts, private CurrentCustomer $current) {}
 
     public function show(LoyaltyService $loyalty): Response|RedirectResponse
     {
@@ -69,7 +62,7 @@ class StoreAccountController extends Controller
     public function register(Request $request): RedirectResponse
     {
         abort_unless($this->isOpen(), 404);
-        $data = $request->validate($this->details() + ['password' => ['required', 'string', 'max:200', Password::min(8)]], $this->messages());
+        $data = $request->validate($this->accounts->rules() + ['password' => CustomerAccounts::passwordRules()], CustomerAccounts::messages());
         $this->current->login(Customer::create($data), $request->boolean('remember'));
 
         return $this->onwards($request);
@@ -82,21 +75,11 @@ class StoreAccountController extends Controller
         return redirect()->route('store.home');
     }
 
-    /** Says the same whether or not the address has an account. */
     public function sendReset(Request $request): RedirectResponse
     {
         abort_unless($this->isOpen(), 404);
-        $email = $request->validate(['email' => 'required|email|max:255'])['email'];
-        $tenant = $this->context->tenant();
-        if ($tenant->is_demo) {
-            return back()->with('done', 'The demo sends no emails. The demo page shows a login you can use.');
-        }
-        if ($customer = Customer::where('email', $email)->first()) {
-            $link = $tenant->address('account/reset/'.ResetToken::make($customer));
-            defer(fn () => rescue(fn () => Mail::to($customer->email)->send(new PasswordReset($tenant, $customer->name, $link))));
-        }
 
-        return back()->with('done', 'If that address has an account, a link to choose a new password is on its way. It works for one hour.');
+        return back()->with('done', $this->accounts->sendReset($request->validate(['email' => 'required|email|max:255'])['email']));
     }
 
     public function resetForm(string $token): Response
@@ -109,11 +92,12 @@ class StoreAccountController extends Controller
     public function reset(Request $request, string $token): RedirectResponse
     {
         abort_unless($this->isOpen(), 404);
-        $password = $request->validate(['password' => ['required', 'string', 'max:200', Password::min(8)]])['password'];
+        $password = $request->validate(['password' => CustomerAccounts::passwordRules()])['password'];
         if (! $customer = ResetToken::customer($token)) {
             return back(); // the page explains that the link has run out
         }
-        $this->changePassword($customer, $password);
+        $this->accounts->setPassword($customer, $password);
+        $this->current->login($customer, false);
 
         return redirect()->route('store.account')->with('done', 'Your new password is saved.');
     }
@@ -121,13 +105,8 @@ class StoreAccountController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $customer = $this->customer();
-        $data = $request->validateWithBag('details', $this->details($customer) + ['current_password' => 'nullable|string|max:200'], $this->messages());
-        // The email address is what resets the password, so changing it needs the password.
-        if (Str::lower($data['email']) !== Str::lower($customer->email)) {
-            $this->checkPassword($customer, $data['current_password'] ?? '', 'details');
-            $this->refuseForDemo($customer, 'email', 'details');
-        }
-        $customer->update(Arr::except($data, 'current_password'));
+        $data = $request->validateWithBag('details', $this->accounts->rules($customer) + ['current_password' => 'nullable|string|max:200'], CustomerAccounts::messages());
+        $this->inBag('details', fn () => $this->accounts->update($customer, Arr::except($data, 'current_password'), $data['current_password'] ?? ''));
 
         return back()->with('done', 'Your details are saved.');
     }
@@ -135,10 +114,9 @@ class StoreAccountController extends Controller
     public function updatePassword(Request $request): RedirectResponse
     {
         $customer = $this->customer();
-        $data = $request->validateWithBag('password', ['current_password' => 'required|string|max:200', 'password' => ['required', 'string', 'max:200', Password::min(8)]]);
-        $this->checkPassword($customer, $data['current_password'], 'password');
-        $this->refuseForDemo($customer, 'password', 'password');
-        $this->changePassword($customer, $data['password']);
+        $data = $request->validateWithBag('password', ['current_password' => 'required|string|max:200', 'password' => CustomerAccounts::passwordRules()]);
+        $this->inBag('password', fn () => $this->accounts->changePassword($customer, $data['current_password'], $data['password']));
+        $this->current->login($customer, false);
 
         return redirect()->route('store.account')->with('done', 'Your new password is saved. Other devices are logged out.');
     }
@@ -150,17 +128,12 @@ class StoreAccountController extends Controller
         return back()->with('done', 'Address removed.');
     }
 
-    /** Orders stay, because the shop must keep its sales records, but no longer point to a person's account. */
     public function delete(Request $request): RedirectResponse
     {
         $customer = $this->customer();
-        $this->checkPassword($customer, (string) $request->input('current_password'), 'delete');
-        $this->refuseForDemo($customer, 'current_password', 'delete');
+        $this->inBag('delete', fn () => $this->accounts->checkDelete($customer, (string) $request->input('current_password')));
         $this->current->logout();
-        DB::transaction(function () use ($customer) {
-            $customer->orders()->update(['customer_id' => null]);
-            $customer->delete(); // addresses and points go with it
-        });
+        $this->accounts->delete($customer);
 
         return redirect()->route('store.home');
     }
@@ -186,39 +159,14 @@ class StoreAccountController extends Controller
         return $this->current->get() ?? abort(redirect()->route('store.login'));
     }
 
-    private function changePassword(Customer $customer, string $password): void
+    /** Each form on the account page shows only its own mistakes. */
+    private function inBag(string $bag, Closure $try): void
     {
-        $customer->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save(); // ends every other login
-        $this->current->login($customer, false);
-    }
-
-    private function checkPassword(Customer $customer, string $password, string $bag): void
-    {
-        if (! Hash::check($password, $customer->password)) {
-            throw ValidationException::withMessages(['current_password' => 'That is not your current password.'])->errorBag($bag);
+        try {
+            $try();
+        } catch (ValidationException $e) {
+            throw $e->errorBag($bag);
         }
-    }
-
-    private function refuseForDemo(Customer $customer, string $field, string $bag): void
-    {
-        if (DemoLogins::isLocked($customer)) {
-            throw ValidationException::withMessages([$field => 'Visitors share this demo account, so this stays as it is. Create your own account to try it.'])->errorBag($bag);
-        }
-    }
-
-    /** @return array<string, mixed> */
-    private function details(?Customer $customer = null): array
-    {
-        return [
-            'name' => 'required|string|max:100', 'phone' => ['required', 'regex:/^\+?[0-9 ()-]{10,20}$/'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('customers')->where('tenant_id', $this->context->tenantId())->ignore($customer)],
-        ];
-    }
-
-    /** @return array<string, string> */
-    private function messages(): array
-    {
-        return ['phone.regex' => 'Enter a phone number we can call, such as 07700 900123.', 'email.unique' => 'That email address already has an account. Log in, or reset your password.'];
     }
 
     private function onwards(Request $request): RedirectResponse

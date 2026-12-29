@@ -9,10 +9,11 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\{Title, Url};
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 new #[Title('Menu')] class extends Component
 {
-    use InteractsWithUi, WithTable;
+    use InteractsWithUi, WithFileUploads, WithTable;
 
     #[Url(except: '')]
     public string $category = '';
@@ -20,7 +21,12 @@ new #[Title('Menu')] class extends Component
     public ?int $editing = null;
 
     /** @var array<string, mixed> */
-    public array $form = ['name' => '', 'sort_order' => '0', 'is_active' => true];
+    public array $form = ['name' => '', 'description' => '', 'sort_order' => '0', 'is_active' => true];
+
+    public $image = null;
+
+    /** Address of the category's saved picture, only to show it. */
+    public ?string $currentImage = null;
 
     public string $copyFrom = '';
 
@@ -56,10 +62,11 @@ new #[Title('Menu')] class extends Component
     public function editCategory(?int $id = null): void
     {
         $this->editing = $id;
-        $this->reset('form');
+        $this->reset('form', 'image', 'currentImage');
         if ($id) {
             $category = Category::findOrFail($id);
-            $this->form = ['name' => $category->name, 'sort_order' => (string) $category->sort_order, 'is_active' => $category->is_active];
+            $this->form = ['name' => $category->name, 'description' => (string) $category->description, 'sort_order' => (string) $category->sort_order, 'is_active' => $category->is_active];
+            $this->currentImage = $category->image_path ? Storage::disk('public')->url($category->image_path) : null;
         }
         $this->openModal('category');
     }
@@ -68,13 +75,28 @@ new #[Title('Menu')] class extends Component
     {
         $this->validate([
             'form.name' => ['required', 'string', 'max:100', Rule::unique('categories', 'name')->where('shop_id', $context->shopId())->ignore($this->editing)],
+            'form.description' => 'nullable|string|max:160',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'form.sort_order' => 'required|integer|min:0|max:9999',
             'form.is_active' => 'boolean',
-        ], [], ['form.name' => 'name', 'form.sort_order' => 'order']);
+        ], [], ['form.name' => 'name', 'form.description' => 'text', 'form.sort_order' => 'order', 'image' => 'picture']);
 
-        ($this->editing ? Category::findOrFail($this->editing) : new Category)->fill($this->form)->save();
+        $category = $this->editing ? Category::findOrFail($this->editing) : new Category;
+        $category->fill(['description' => $this->form['description'] ?: null] + $this->form);
+        if ($this->image) {
+            $category->image_path = $this->image->store("menu/{$context->tenantId()}", 'public');
+        }
+        $category->save();
+        $this->reset('image');
         $this->closeModal('category');
         $this->toast('Category saved.');
+    }
+
+    /** The file stays, because a copied menu shares its pictures. */
+    public function removeCategoryImage(): void
+    {
+        Category::findOrFail($this->editing)->update(['image_path' => null]);
+        $this->reset('currentImage');
     }
 
     public function deleteCategory(int $id): void
@@ -189,6 +211,12 @@ new #[Title('Menu')] class extends Component
         <x-ui.input label="Name" model="form.name" required />
         <x-ui.input label="Order" model="form.sort_order" inputmode="numeric" hint="Lower numbers come first on the till." />
         <x-ui.switch label="Show on the till" model="form.is_active" />
+        <x-ui.input label="Text in the app" model="form.description" maxlength="160" hint="One line under the name, for example: Meals with extra chicken and sides." />
+        <x-ui.field label="Picture in the app" model="image" hint="Square, up to 2 MB. Without one, the app shows a photo from the category's first dish.">
+            @if ($image && $image->isPreviewable()) <img src="{{ $image->temporaryUrl() }}" alt="" class="rounded-2 object-fit-cover mb-2 d-block" width="96" height="96">
+            @elseif ($currentImage) <div class="hstack gap-3 mb-2"><img src="{{ $currentImage }}" alt="" class="rounded-2 object-fit-cover" width="96" height="96"><button type="button" class="btn btn-sm btn-text-danger" wire:click="removeCategoryImage">Remove</button></div> @endif
+            <input type="file" id="f-image" class="form-control" wire:model="image" accept="image/jpeg,image/png,image/webp">
+        </x-ui.field>
         @if ($editing)
             <button type="button" class="btn btn-sm btn-light-danger" data-bs-dismiss="modal" x-on:click="$confirm('Delete this category?', () => $wire.deleteCategory({{ $editing }}))">Delete category</button>
         @endif

@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\PostcodeLookupFailed;
 use App\Models\Shop;
 use App\Models\Storefront;
 use App\Services\OnlineMenu;
-use App\Services\PostcodeLookup;
 use App\Services\ShopFinder;
 use App\Support\Postcode;
 use App\Support\StorePage;
@@ -15,7 +13,6 @@ use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** The public storefront: no login, always one brand. */
@@ -68,27 +65,11 @@ class StoreController extends Controller
     }
 
     /** Shops around a postcode or a shared location. */
-    public function near(Request $request, PostcodeLookup $postcodes): JsonResponse
+    public function near(Request $request): JsonResponse
     {
         abort_unless($this->isOpen(), 404);
-        $data = $request->validate(['postcode' => 'nullable|string|max:12', 'lat' => 'required_without:postcode|numeric|between:-90,90', 'lng' => 'required_without:postcode|numeric|between:-180,180']);
 
-        try {
-            if ($data['postcode'] ?? null) {
-                $place = $postcodes->find($data['postcode']) ?? throw ValidationException::withMessages(['postcode' => 'We could not find that postcode. Check it and try again.']);
-                $postcode = $place['postcode'];
-            } else {
-                $place = ['lat' => (float) $data['lat'], 'lng' => (float) $data['lng']];
-                $postcode = $postcodes->nearest($place['lat'], $place['lng']);
-            }
-        } catch (PostcodeLookupFailed) {
-            if ($data['postcode'] ?? null) {
-                throw ValidationException::withMessages(['postcode' => 'We cannot look up postcodes right now. Please pick your shop from the list.']);
-            }
-            $postcode = null;
-        }
-
-        return response()->json(['postcode' => $postcode, 'from' => ['lat' => $place['lat'], 'lng' => $place['lng']], 'shops' => $this->finder->near($place)]);
+        return response()->json($this->finder->search($request->validate(ShopFinder::RULES)));
     }
 
     public function choose(Request $request): JsonResponse
@@ -112,10 +93,8 @@ class StoreController extends Controller
         return new StorePage($this->context->tenant(), Storefront::current(), $this->visit, $this->finder, $this->menus, $preview, $template);
     }
 
-    /** Part of the plan, switched on by the brand and published at least once. */
     private function isOpen(): bool
     {
-        return $this->context->tenant()->hasOnlineOrdering()
-            && Storefront::where('is_live', true)->whereNotNull('published_at')->exists();
+        return Storefront::isOpen($this->context->tenant());
     }
 }

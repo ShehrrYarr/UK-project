@@ -12,17 +12,9 @@ use App\Services\ShopFinder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
-/** Everything a storefront view needs. Empty settings fall back to the template's own text, colours and photos. */
-class StorePage
+/** Everything a storefront view needs. */
+class StorePage extends StoreContent
 {
-    public readonly string $template;
-
-    /** @var array<string, mixed> */
-    public readonly array $content;
-
-    /** @var array<string, string> */
-    public readonly array $defaults;
-
     /** The menu on show. Before a shop is chosen this is only a sample from the first open shop. */
     public readonly ?Shop $shop;
 
@@ -40,12 +32,10 @@ class StorePage
         public readonly StoreVisit $visit,
         private ShopFinder $finder,
         OnlineMenu $menus,
-        public readonly bool $preview = false,
+        bool $preview = false,
         ?string $previewTemplate = null,
     ) {
-        $this->template = StoreTemplates::key($previewTemplate ?? ($preview ? $storefront->template : $storefront->published_template));
-        $this->defaults = StoreTemplates::get($this->template);
-        $this->content = array_replace_recursive(Storefront::blankContent(), ($preview ? $storefront->content : $storefront->published_content) ?? []);
+        parent::__construct($storefront, $preview, $previewTemplate);
 
         $shops = $finder->shops();
         $this->shops = $shops->map(fn (Shop $shop) => $finder->describe($shop));
@@ -54,29 +44,12 @@ class StorePage
         $this->menu = $sample ? $menus->forBrowser($sample) : null;
     }
 
-    public function text(string $key): string
-    {
-        return ($this->content[$key] ?? '') !== '' ? (string) $this->content[$key] : ($this->defaults[$key] ?? '');
-    }
-
-    public function image(string $which): string
-    {
-        $path = $this->content["{$which}_image"];
-
-        return $path ? asset('storage/'.$path) : asset('assets/images/store/'.$this->defaults[$which].'.jpg');
-    }
-
     /** @param 'front'|'menu' $page */
     public function link(string $page): string
     {
         return $this->preview
             ? route('store.preview', ['page' => $page, 'template' => $this->template])
             : route($page === 'menu' ? 'store.menu' : 'store.home');
-    }
-
-    public function shows(string $section): bool
-    {
-        return (bool) ($this->content['sections'][$section] ?? true);
     }
 
     /** The template's colour variables, with text colours that stay readable on whatever the brand picked. */
@@ -101,9 +74,7 @@ class StorePage
      */
     public function highlights(int $count = MenuItem::MAX_HIGHLIGHTS): Collection
     {
-        return collect(MenuItem::HIGHLIGHTS)
-            ->map(fn (string $name, string $list) => ['id' => $list, 'name' => $name, 'highlight' => true, 'items' => $this->items()->whereNotNull($list)->sortBy($list)->take($count)->values()])
-            ->filter(fn (array $list) => $list['items']->isNotEmpty())->values();
+        return OnlineMenu::highlights($this->items(), $count);
     }
 
     /** @return Collection<int, array<string, mixed>> the whole menu page: the highlights, then every category */
@@ -134,12 +105,6 @@ class StorePage
         return "Chosen by {$this->tenant->name} from {$all->total} ".Str::plural('review', $all->total).'. The average of all of them is '.number_format((float) $all->average, 1).' out of 5.';
     }
 
-    /** @return array<string, string> */
-    public function social(): array
-    {
-        return array_filter(['Instagram' => $this->content['instagram'], 'Facebook' => $this->content['facebook'], 'TikTok' => $this->content['tiktok']]);
-    }
-
     /** @return array<string, mixed> for store.js */
     public function forBrowser(): array
     {
@@ -152,12 +117,5 @@ class StorePage
             'map' => ['tiles' => config('services.map.tiles'), 'attribution' => config('services.map.attribution'), 'files' => asset('assets/libs/leaflet')],
             'urls' => ['near' => route('store.near'), 'choose' => route('store.choose'), 'menu' => route('store.menu'), 'checkout' => $this->preview ? '#' : route('store.checkout')],
         ];
-    }
-
-    private function colour(string $which): string
-    {
-        $chosen = (string) $this->content["{$which}_color"];
-
-        return preg_match('/^#[0-9a-f]{6}$/i', $chosen) ? $chosen : $this->defaults[$which];
     }
 }

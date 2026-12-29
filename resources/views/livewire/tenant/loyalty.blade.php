@@ -56,7 +56,7 @@ new #[Title('Loyalty points')] class extends Component
     <form class="card" wire:submit="save">
         <div class="card-header"><h5 class="card-title mb-0">How it works</h5></div>
         <div class="card-body">
-            <x-ui.switch label="Give loyalty points on online orders" model="form.enabled" hint="Only customers with an account earn points. They can use them at any of your shops, but not at the till." />
+            <x-ui.switch label="Give loyalty points on online and kiosk orders" model="form.enabled" hint="Only customers with an account earn points. They can use them online and at the kiosks of any of your shops, but not at the till." />
             <div class="row">
                 <x-ui.input col="col-sm-6 col-xl-3 mb-4" label="Points for every £1 spent" model="form.per_pound" inputmode="numeric" hint="On food, not delivery or tips." required />
                 <x-ui.input col="col-sm-6 col-xl-3 mb-4" label="Points needed for a discount" model="form.points" inputmode="numeric" required />

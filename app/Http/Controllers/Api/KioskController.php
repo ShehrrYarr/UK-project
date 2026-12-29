@@ -14,11 +14,14 @@ use App\Models\User;
 use App\Payments\Kiosk\CardReaders;
 use App\Payments\Kiosk\SimulatedReader;
 use App\Payments\PaymentFailed;
+use App\Services\CheckoutRewards;
 use App\Services\KioskMenu;
 use App\Services\KioskOrderService;
 use App\Services\StaffPin;
 use App\Services\StoreCheckout;
 use App\Services\TvMenu;
+use App\Support\KioskSignIn;
+use App\Support\QrCode;
 use App\Support\Receipt;
 use App\Support\ShopPulse;
 use App\Support\StoreContent;
@@ -26,6 +29,7 @@ use App\Support\StoreTemplates;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /** A screen in the shop where customers order for themselves. The device's token has set the brand and the shop. */
 class KioskController extends Controller
@@ -35,7 +39,7 @@ class KioskController extends Controller
 
     private const CHECK_STOCK = 60;
 
-    public function __construct(private TenantContext $context, private KioskOrderService $orders, private CardReaders $readers) {}
+    public function __construct(private TenantContext $context, private KioskOrderService $orders, private CardReaders $readers, private StoreCheckout $checkout, private CheckoutRewards $rewards) {}
 
     /** Everything the kiosk shows. With ?hash= of the menu it already has, an unchanged menu is left out. */
     public function bundle(Request $request, KioskMenu $menus): JsonResponse
@@ -56,7 +60,10 @@ class KioskController extends Controller
             'colours' => StoreTemplates::colours($storefront->published_template, $storefront->published_content ?? []),
             'banners' => $content->banners(), 'offers' => $content->offers(),
             'pay' => ['card' => $this->readers->current()?->name(), 'minutes' => KioskOrderService::COUNTER_MINUTES],
-            'promo_codes' => PromoCode::where('is_active', true)->exists(),
+            'promo_codes' => $promo = PromoCode::where('is_active', true)->exists(),
+            'points' => $points = $this->checkout->points(null),
+            // Customers log in on the brand's website, so that has to be there.
+            'sign_in' => ($promo || $points) && Storefront::isOpen($tenant),
             'managers' => $this->managers($shop),
             'pulse' => $pulse,
             'check' => $shop->block_out_of_stock ? self::CHECK_STOCK : self::CHECK,
@@ -68,7 +75,12 @@ class KioskController extends Controller
     public function price(Request $request): JsonResponse
     {
         $data = $request->validate($this->basketRules());
-        [$priced, $promo] = $this->orders->price($this->context->shop(), $data, $this->customer($request));
+        $customer = $this->customer($request);
+        $points = $this->checkout->points($customer);
+        if (($data['points'] ?? 0) > ($customer ? $points['balance'] ?? 0 : 0)) {
+            throw new PosException('You no longer have that many points.', 'menu_changed', 409);
+        }
+        [$priced, $promo] = $this->orders->price($this->context->shop(), $data, $customer);
 
         return response()->json([
             'lines' => array_map(fn (array $line) => ['item_id' => $line['item_id'], 'name' => $line['name'], 'quantity' => $line['quantity'], 'unit_price' => $line['unit_price'], 'amount' => $line['amount'],
@@ -77,6 +89,9 @@ class KioskController extends Controller
             'fees' => array_map(fn (array $fee) => ['name' => $fee['name'], 'amount' => $fee['gross']], $priced['fees']),
             'total' => $priced['total'], 'vat' => $priced['vat'],
             'promo' => $promo ? ['code' => $promo->code, 'text' => $promo->describe()] : null,
+            'points' => $points && $customer ? $points + [
+                'usable' => $this->rewards->usablePoints($priced['subtotal'], $promo, $points['balance']), 'earns' => intdiv($priced['total'], 100) * $points['per_pound'],
+            ] : null,
         ]);
     }
 
@@ -115,6 +130,38 @@ class KioskController extends Controller
         return response()->json($this->describe($this->checked($order)));
     }
 
+    /** A QR code for the customer's phone. The number on the screen must be the one on the phone. */
+    public function startSignIn(Request $request): JsonResponse
+    {
+        abort_unless(Storefront::isOpen($this->context->tenant()), 404);
+        $visit = KioskSignIn::start($this->device($request));
+        $address = $this->context->tenant()->address("kiosk/{$visit['code']}");
+
+        return response()->json(['token' => $visit['token'], 'number' => $visit['number'], 'address' => $address, 'qr' => QrCode::svg($address, 'Code to sign in with your phone')], 201);
+    }
+
+    /** Asked every few seconds while the QR code is on the screen. */
+    public function signIn(Request $request): JsonResponse
+    {
+        $token = $this->token($request);
+        $state = KioskSignIn::state($this->device($request), $token);
+        $customer = $state === 'signed_in' ? KioskSignIn::customer($this->device($request), $token) : null;
+
+        return response()->json(['state' => $state, 'name' => $customer ? Str::before(trim($customer->name), ' ') : null, 'points' => $customer ? $this->checkout->points($customer) : null]);
+    }
+
+    public function endSignIn(Request $request): JsonResponse
+    {
+        KioskSignIn::end($this->device($request), $this->token($request));
+
+        return response()->json(['state' => 'ended']);
+    }
+
+    private function token(Request $request): string
+    {
+        return $request->validate(['customer' => 'required|string|max:64'])['customer'];
+    }
+
     /** Opens the staff menu on the kiosk. */
     public function staff(Request $request, StaffPin $pins): JsonResponse
     {
@@ -135,13 +182,13 @@ class KioskController extends Controller
     /** @return array<string, mixed> */
     private function basketRules(): array
     {
-        return ['order_type' => 'required|in:eat_in,takeaway', 'promo' => 'nullable|string|max:40', 'points' => 'nullable|integer|min:0|max:1000000'] + StoreCheckout::basketRules();
+        return ['order_type' => 'required|in:eat_in,takeaway', 'promo' => 'nullable|string|max:40', 'points' => 'nullable|integer|min:0|max:1000000', 'customer' => 'nullable|string|max:64'] + StoreCheckout::basketRules();
     }
 
     /** Known once they signed in with their phone. */
     private function customer(Request $request): ?Customer
     {
-        return null;
+        return $request->input('customer') ? KioskSignIn::customer($this->device($request), (string) $request->input('customer')) : null;
     }
 
     private function manager(Request $request, StaffPin $pins): User

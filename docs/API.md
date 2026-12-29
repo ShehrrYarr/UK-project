@@ -236,17 +236,22 @@ Signs in like the till: store link, `POST /login` with `app: kiosk`, `GET /kiosk
 |---|---|---|
 | `GET /kiosk/bundle?hash=` | | Everything the kiosk shows, see below |
 | `POST /kiosk/price` | `order_type` (`eat_in` or `takeaway`), `items` as at the customer app, `promo`, `points` | `lines` with their `allergens`, `subtotal`, `discount`, `fees`, `total`, `vat` in pence |
-| `POST /kiosk/orders` | the same, with `uuid`, `payment` (`card` or `counter`) and the `total` on the screen | `201` and the order |
+| `POST /kiosk/orders` | the same, with `customer` once signed in, `uuid`, `payment` (`card` or `counter`) and the `total` on the screen | `201` and the order |
 | `GET /kiosk/orders/{uuid}` | | The order. Ask every 2 seconds while a card payment runs |
 | `POST /kiosk/orders/{uuid}/cancel` | | The order. Stops a card payment. If the card was faster, `state` is `done` |
 | `POST /kiosk/orders/{uuid}/test-payment` | `approve` | Plays the customer's card. Only where `pay.card` is `simulated` |
+| `POST /kiosk/customer` | | `201` with `token`, `number` (3 digits), `address` and `qr`, an SVG picture of the address |
+| `POST /kiosk/customer/state` | `customer`: that token | `state` (`waiting`, `opened`, `signed_in` or `ended`), and once signed in the first `name` and `points` |
+| `POST /kiosk/customer/end` | `customer` | Signs the customer out at the kiosk |
 | `POST /kiosk/staff` | `user_id`, `pin` | `id`, `name`, `paused`. A manager's PIN opens the staff menu |
 | `POST /kiosk/pause` | `user_id`, `pin`, `paused` | `paused` |
 
-- The bundle has `closed` (`null`, `paused` or `no_shift`), `brand`, `shop`, `colours`, `banners`, `offers`, `pay` (`card` is `null` when no card company is connected; `minutes` is how long an unpaid order waits), `promo_codes`, `managers` for the PIN, `pulse`, `check`, `menu_hash` and `menu`.
+- The bundle has `closed` (`null`, `paused` or `no_shift`), `brand`, `shop`, `colours`, `banners`, `offers`, `pay` (`card` is `null` when no card company is connected; `minutes` is how long an unpaid order waits), `promo_codes`, `points` (the rules, or `null`), `sign_in`, `managers` for the PIN, `pulse`, `check`, `menu_hash` and `menu`.
 - Look at `pulse` every 10 seconds and load the bundle when it is different, and every `check` seconds anyway. Send the last `menu_hash` as `hash`: while the menu is the same, `menu` is `null`.
 - Every dish has `eat_in` and `takeaway` in pence with VAT. `allergens` is `null` when the list is not complete; never show that as "none". A dish with `only_in_meals` is not sold alone.
 - An order has `uuid`, `state`, `declined`, `total`, `order_no` and `receipt`. `state` is `paying` (at the card reader), `waiting` (to be paid at the counter), `done` or `closed` (refused, stopped or not paid in time).
+- **Points and codes for new customers** need the customer's own phone, only when `sign_in` is `true`. Show `qr` and `number`, and ask for the `state` every 2 seconds. The code can be scanned for 3 minutes. From `opened` on the customer is logging in on their phone and has 10 minutes. The phone shows the same number and asks whether to go on. After `signed_in`, send the token as `customer` with every price and order; it works for 30 minutes and only at this kiosk. Always call `customer/end` when the customer is done. `409 customer_gone` means that the visit is over: forget the token and go on without it.
+- `price` then has `points` with `balance`, `usable` (the most for this order), `step`, `pence` per step and `earns`.
 - Repeating `POST /kiosk/orders` with the same `uuid` and the same content returns the same order. After `closed`, start again with a new `uuid`.
 - An order for the counter appears at the till with the status `waiting`. `POST /pos/orders/{id}/pay` makes it a sale and sends it to the kitchen.
 

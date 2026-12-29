@@ -171,6 +171,10 @@ class StoreAccountController extends Controller
 
     private function onwards(Request $request): RedirectResponse
     {
+        if ($request->input('next') === 'kiosk' && $code = session('kiosk-code')) {
+            return redirect()->route('store.kiosk', ['code' => $code]);
+        }
+
         return redirect()->route($request->input('next') === 'checkout' ? 'store.checkout' : 'store.account');
     }
 

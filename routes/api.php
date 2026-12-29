@@ -69,6 +69,9 @@ Route::prefix('kiosk')->group(function () {
         Route::get('orders/{order}', 'show');
         Route::post('orders/{order}/cancel', 'cancel');
         Route::post('orders/{order}/test-payment', 'testPayment');
+        Route::post('customer', 'startSignIn');
+        Route::post('customer/state', 'signIn');
+        Route::post('customer/end', 'endSignIn');
         Route::post('staff', 'staff');
         Route::post('pause', 'pause');
     });

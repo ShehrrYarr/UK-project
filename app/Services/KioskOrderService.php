@@ -66,7 +66,9 @@ class KioskOrderService
     {
         $catalog = $this->menus->current($shop)['data'];
         $this->menus->checkForSale($shop, $data['items'], $catalog);
-        [$priced, $promo, $points] = $this->rewards->apply($data, $customer, $lock, function (?array $off) use ($catalog, $data) {
+        // Codes for new customers also look at what they ordered online without logging in.
+        $person = $customer ? ['email' => $customer->email, 'phone' => $customer->phone] : [];
+        [$priced, $promo, $points] = $this->rewards->apply($person + $data, $customer, $lock, function (?array $off) use ($catalog, $data) {
             $discounts = $off ? [['id' => 'kiosk', 'name' => $off['name'], 'type' => 'fixed', 'value' => $off['pence']]] : [];
 
             return $this->pricer->price(['discounts' => $discounts] + $catalog, ['order_type' => $data['order_type'], 'fee_ids' => [], 'items' => $data['items'], 'discount_id' => $off ? 'kiosk' : null]);

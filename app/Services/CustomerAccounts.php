@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\PasswordReset;
 use App\Models\Customer;
+use App\Models\KioskOrder;
 use App\Support\DemoLogins;
 use App\Support\ResetToken;
 use App\Tenancy\TenantContext;
@@ -102,6 +103,7 @@ class CustomerAccounts
     {
         DB::transaction(function () use ($customer) {
             $customer->orders()->update(['customer_id' => null]);
+            KioskOrder::where('customer_id', $customer->id)->update(['customer_id' => null]);
             $customer->delete(); // addresses, points and app logins go with it
         });
     }

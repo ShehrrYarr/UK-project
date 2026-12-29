@@ -37,7 +37,7 @@ class TvMenu
             'seconds' => $screen->seconds,
             'slides' => $this->slides($shop, $screen, $catalog),
             'allergy' => 'Food allergy or intolerance? Please ask our staff before you order.',
-            'fees' => $this->fees($catalog),
+            'fees' => self::fees($catalog),
         ];
     }
 
@@ -147,7 +147,7 @@ class TvMenu
     }
 
     /** @return list<string> UK rules: a charge nobody can avoid has to be as clear as the prices */
-    private function fees(array $catalog): array
+    public static function fees(array $catalog): array
     {
         $notes = [];
         foreach ($catalog['fees'] as $fee) {

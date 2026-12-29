@@ -29,7 +29,7 @@ new #[Title('Tills and settings')] class extends Component
 
     public function with(TenantContext $context): array
     {
-        return ['link' => rtrim($context->tenant()->address(), '/'), 'screens' => $this->kitchenScreens($context)->orderBy('name')->get(), 'tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
+        return ['link' => rtrim($context->tenant()->address(), '/'), 'screens' => $this->devices($context, 'kitchen')->orderBy('name')->get(), 'kiosks' => $this->devices($context, 'kiosk')->orderBy('name')->get(), 'tills' => Till::orderBy('code')->get(), 'devices' => Device::signedIn()->get()->keyBy('uuid'), 'openTills' => Shift::where('status', 'open')->pluck('till_id')->all()];
     }
 
     public function saveSettings(TenantContext $context): void
@@ -85,14 +85,27 @@ new #[Title('Tills and settings')] class extends Component
     /** Signs a Fryline Kitchen device out, for example one that was lost. */
     public function disconnect(TenantContext $context, int $id): void
     {
-        $this->kitchenScreens($context)->findOrFail($id)->update(['revoked_at' => now()]);
+        $this->devices($context, 'kitchen')->findOrFail($id)->update(['revoked_at' => now()]);
         $this->toast('The kitchen screen is disconnected.');
     }
 
-    /** Devices belong to a brand, so the shop has to be named here. */
-    private function kitchenScreens(TenantContext $context): Builder
+    public function disconnectKiosk(TenantContext $context, int $id): void
     {
-        return Device::signedIn()->where('app', 'kitchen')->where('shop_id', $context->shopId());
+        $this->devices($context, 'kiosk')->findOrFail($id)->update(['revoked_at' => now()]);
+        $this->toast('The kiosk is disconnected.');
+    }
+
+    /** A paused kiosk sends customers to the counter. */
+    public function pauseKiosk(TenantContext $context, int $id, bool $paused): void
+    {
+        $this->devices($context, 'kiosk')->findOrFail($id)->update(['paused_at' => $paused ? now() : null]);
+        $this->toast($paused ? 'The kiosk is paused.' : 'The kiosk takes orders again.');
+    }
+
+    /** Devices belong to a brand, so the shop has to be named here. */
+    private function devices(TenantContext $context, string $app): Builder
+    {
+        return Device::signedIn()->where('app', $app)->where('shop_id', $context->shopId());
     }
 }; ?>
 
@@ -161,6 +174,25 @@ new #[Title('Tills and settings')] class extends Component
                     </tr>
                 @endforeach
             </x-ui.table>
+            <x-ui.table title="Kiosks" :rows="$kiosks" empty="No device uses the Kiosk app in this shop.">
+                <x-slot:head><th>Device</th><th>Last seen</th><th>Status</th><th></th></x-slot:head>
+                @foreach ($kiosks as $kiosk)
+                    <tr wire:key="kiosk-{{ $kiosk->id }}">
+                        <td class="fw-medium">{{ $kiosk->name }}<div class="text-muted fs-12 fw-normal">Kiosk{{ $kiosk->app_version ? " {$kiosk->app_version}" : '' }}</div></td>
+                        <td>{{ local_time($kiosk->last_seen_at) }}</td>
+                        <td>@if ($kiosk->paused_at) <x-ui.badge color="warning">Paused</x-ui.badge> @elseif ($openTills) <x-ui.badge color="success">Open</x-ui.badge> @else <x-ui.badge color="secondary">Opens with a shift</x-ui.badge> @endif</td>
+                        <td class="text-end">
+                            @if ($kiosk->paused_at)
+                                <x-ui.action icon="ri-play-line" color="success" label="Take orders again" wire:click="pauseKiosk({{ $kiosk->id }}, false)" />
+                            @else
+                                <x-ui.action icon="ri-pause-line" label="Pause" wire:click="pauseKiosk({{ $kiosk->id }}, true)" />
+                            @endif
+                            <x-ui.action icon="ri-link-unlink" color="warning" label="Disconnect" x-on:click="$confirm('This kiosk stops taking orders at once. A manager has to sign it in again to use it.', () => $wire.disconnectKiosk({{ $kiosk->id }}), { button: 'Disconnect' })" />
+                        </td>
+                    </tr>
+                @endforeach
+            </x-ui.table>
+            <p class="text-muted fs-12">Kiosks take orders while a till shift is open. An order that is paid at the counter goes to the kitchen once the till has taken the money, and is cancelled by itself after {{ \App\Services\KioskOrderService::COUNTER_MINUTES }} minutes.</p>
         </div>
     </div>
     <x-ui.modal id="till" :title="$editing ? 'Edit till' : 'New till'" submit="saveTill">

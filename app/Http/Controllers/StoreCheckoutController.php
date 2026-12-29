@@ -11,6 +11,7 @@ use App\Models\PromoCode;
 use App\Models\Shop;
 use App\Payments\SimulatedGateway;
 use App\Payments\StripeGateway;
+use App\Services\CheckoutRewards;
 use App\Services\DeliveryService;
 use App\Services\OnlineOrderService;
 use App\Services\StoreCheckout;
@@ -41,7 +42,7 @@ class StoreCheckoutController extends Controller
 
         return $this->private(response()->view('store.checkout', ['s' => $page, 'customer' => $customer, 'checkout' => $this->checkout->payments($page->shop) + [
             'url' => route('store.checkout.place'), 'delivery_url' => route('store.checkout.delivery'), 'shop_id' => $page->shop->id, 'postcode' => $this->visit->postcode(),
-            'promo_url' => PromoCode::where('is_active', true)->exists() ? route('store.checkout.promo') : null, 'keep' => OnlineOrderService::KEEP_PENCE,
+            'promo_url' => PromoCode::where('is_active', true)->exists() ? route('store.checkout.promo') : null, 'keep' => CheckoutRewards::KEEP_PENCE,
             'points' => $this->checkout->points($customer),
             'customer' => $customer ? ['id' => $customer->id, 'name' => $customer->name, 'phone' => $customer->phone, 'email' => $customer->email] : null,
             'addresses' => $customer ? $customer->addresses()->latest('updated_at')->limit(5)->get(['id', 'address_line1', 'address_line2', 'town', 'postcode', 'delivery_notes']) : [],

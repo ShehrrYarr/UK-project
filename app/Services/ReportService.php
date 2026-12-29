@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderSource;
 use App\Enums\PurchaseStatus;
 use App\Enums\StockMovementType;
 use App\Models\OnlineOrder;
@@ -95,6 +96,14 @@ class ReportService
         return $this->orders($from, $to)->join('shops', 'shops.id', '=', 'orders.shop_id')->groupBy('shops.id', 'shops.name')
             ->selectRaw('shops.name, count(*) as orders, sum(orders.total_amount) as gross, sum(orders.vat_amount) as vat')
             ->orderByDesc('gross')->toBase()->get();
+    }
+
+    /** Where the orders were made: the till, a kiosk or online. */
+    public function bySource(string $from, string $to, ?int $shopId = null): Collection
+    {
+        return $this->orders($from, $to, $shopId)->groupBy('order_source')
+            ->selectRaw('order_source as source, count(*) as orders, sum(total_amount) as gross')->orderByDesc('gross')->toBase()->get()
+            ->each(fn (object $row) => $row->name = OrderSource::from($row->source)->label());
     }
 
     public function payments(string $from, string $to, ?int $shopId = null): Collection

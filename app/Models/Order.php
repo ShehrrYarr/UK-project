@@ -47,11 +47,11 @@ class Order extends ShopModel
         };
     }
 
-    /** Leaves out orders cancelled before payment; refunds are reported separately. */
+    /** Leaves out orders cancelled before payment and kiosk orders not paid yet; refunds are reported separately. */
     public function scopeCountsAsSale(Builder $query): void
     {
         $query->where(fn (Builder $q) => $q
-            ->where('orders.status', '!=', OrderStatus::Cancelled)
+            ->whereNotIn('orders.status', [OrderStatus::Cancelled, OrderStatus::Waiting])
             ->orWhereIn('orders.payment_status', [PaymentStatus::Refunded, PaymentStatus::PartiallyRefunded]));
     }
 
@@ -83,6 +83,11 @@ class Order extends ShopModel
     public function online(): HasOne
     {
         return $this->hasOne(OnlineOrder::class);
+    }
+
+    public function kiosk(): HasOne
+    {
+        return $this->hasOne(KioskOrder::class);
     }
 
     public function creator(): BelongsTo

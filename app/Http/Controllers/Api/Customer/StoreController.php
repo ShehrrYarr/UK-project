@@ -52,7 +52,7 @@ class StoreController extends Controller
     public function menu(Request $request, OnlineMenu $menus, int $shop): JsonResponse
     {
         $found = $this->shop($shop);
-        $menu = $this->menuForApp($menus->forBrowser($found));
+        $menu = $menus->forApp($found);
         $hash = hash('sha256', json_encode($menu, JSON_THROW_ON_ERROR));
 
         return response()->json([
@@ -61,31 +61,5 @@ class StoreController extends Controller
             'menu_hash' => $hash,
             'menu' => $request->query('hash') === $hash ? null : $menu,
         ]);
-    }
-
-    /**
-     * Only what the app shows. Prices are calculated by the server, so VAT rates and fees stay out.
-     *
-     * @param  array<string, mixed>  $menu  from OnlineMenu::forBrowser()
-     * @return array<string, mixed>
-     */
-    private function menuForApp(array $menu): array
-    {
-        $shown = collect($menu['items'])->where('hidden', false)->values();
-        $lists = OnlineMenu::highlights($shown);
-
-        return [
-            'highlights' => $lists->map(fn (array $list) => ['id' => $list['id'], 'name' => $list['name'], 'items' => $list['items']->pluck('id')])->all(),
-            'suggestions' => $lists->flatMap(fn (array $list) => $list['items'])->where('sold_out', false)->pluck('id')->unique()->values()->all(),
-            'categories' => array_map(fn (array $category) => $category + ['items' => $shown->where('category_id', $category['id'])->pluck('id')->values()], $menu['categories']),
-            'items' => array_map(fn (array $item) => [
-                'id' => $item['id'], 'type' => $item['type'], 'name' => $item['name'], 'description' => $item['description'], 'image' => $item['image'],
-                'price' => $item['takeaway'], 'sold_out' => $item['sold_out'], 'only_in_meals' => $item['hidden'],
-                // What a meal contains depends on the dishes chosen in it. An empty list would read as "none".
-                'allergens' => $item['type'] === 'combo' ? null : $item['allergens'],
-                'groups' => $item['groups'], 'slots' => $item['slots'],
-            ], $menu['items']),
-            'groups' => $menu['groups'],
-        ];
     }
 }

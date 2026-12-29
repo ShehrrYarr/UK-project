@@ -35,6 +35,7 @@ new #[Title('Reports')] class extends Component
             'sales' => $reports->sales($from, $to, $shopId),
             'vat' => $reports->vatByRate($from, $to, $shopId),
             'byShop' => $reports->byShop($from, $to),
+            'bySource' => $reports->bySource($from, $to, $shopId),
             'payments' => $reports->payments($from, $to, $shopId),
             'tips' => $reports->tipsByDay($from, $to, $shopId),
             'top' => $reports->topItems($from, $to, $shopId),
@@ -78,9 +79,13 @@ new #[Title('Reports')] class extends Component
                 <x-slot:head><th>Shop</th><th class="text-end">Orders</th><th class="text-end">VAT</th><th class="text-end">Sales</th></x-slot:head>
                 @foreach ($byShop as $row) <tr><td>{{ $row->name }}</td><td class="text-end">{{ $row->orders }}</td><td class="text-end">{{ money($row->vat) }}</td><td class="text-end">{{ money($row->gross) }}</td></tr> @endforeach
             </x-ui.table>
+            <x-ui.table title="Where people ordered" :rows="$bySource" empty="No sales.">
+                <x-slot:head><th>Ordered at</th><th class="text-end">Orders</th><th class="text-end">Average</th><th class="text-end">Sales</th></x-slot:head>
+                @foreach ($bySource as $row) <tr><td>{{ $row->name }}</td><td class="text-end">{{ $row->orders }}</td><td class="text-end">{{ money(bcdiv($row->gross, (string) $row->orders, 2)) }}</td><td class="text-end">{{ money($row->gross) }}</td></tr> @endforeach
+            </x-ui.table>
             <x-ui.table title="Payments" :rows="$payments" empty="No payments.">
                 <x-slot:head><th>Method</th><th class="text-end">Payments</th><th class="text-end">Total</th></x-slot:head>
-                @foreach ($payments as $row) <tr><td>{{ ucfirst($row->method) }}</td><td class="text-end">{{ $row->count }}</td><td class="text-end">{{ money($row->total) }}</td></tr> @endforeach
+                @foreach ($payments as $row) <tr><td>{{ $row->method === 'kiosk' ? 'Card at a kiosk' : ucfirst($row->method) }}</td><td class="text-end">{{ $row->count }}</td><td class="text-end">{{ money($row->total) }}</td></tr> @endforeach
             </x-ui.table>
             <x-ui.table title="Driver tips paid online" :rows="$tips" empty="No tips.">
                 <x-slot:head><th>Driver</th><th class="text-end">Deliveries</th><th class="text-end">Tips</th></x-slot:head>

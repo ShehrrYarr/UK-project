@@ -405,3 +405,34 @@ Checked on 29 December 2026: the page at 1920 x 1080 and 1080 x 1920 in a browse
 Not checked: a real Android TV with its remote control, an older TV box, how it reads from several metres away, a full day without stopping, the change of sides every ten minutes, and the app against a server with HTTPS, in a subfolder or on a brand's own domain.
 
 **On a TV, also look at its own settings.** Many TVs switch themselves off after some hours without the remote control ("Auto power off", "Energy saver", "Inactivity"). That must be off, and no app can do it. Before the first shop gets the app it needs its own signing key.
+
+## Fryline Kiosk, ordering by yourself in the shop (Phase 25)
+
+Agreed with the owner on 29 December 2026.
+
+| Area | Decision |
+|---|---|
+| Look | In the style of KFC's kiosk: big pictures, categories at the side, the basket at the bottom. Only ideas from the layout, no logo or pictures of theirs |
+| Brands | One app per brand, with its own name, icon and colours, like the customer app. The first one is for the demo brand |
+| Set-up | The app still asks for the store link once, then a Shop Admin or Super Admin signs in and picks the shop. An app of one brand refuses the link of another |
+| Screen | Android, always upright: a standing screen of 21 to 32 inch, and tablets |
+| Paying | By card at the kiosk or at the counter, from the start |
+| Card company | **Not decided.** The card screens are built with a pretend payment, which only exists for the demo brand and in development. Other brands offer the counter only, until a company is chosen and connected |
+| Kitchen | An order for the counter goes to the kitchen when it is paid at the till. One paid by card goes there at once |
+| Not paid | Cancelled after 30 minutes. It never counts as a sale and takes no stock |
+| Eat In or Takeaway | Asked first. No table number: food is collected by order number |
+| Number and receipt | Large on the screen; printed too when the shop has an 80mm network printer |
+| Allergens | On every dish and in the basket. Customers can mark theirs, and dishes that contain them get a clear warning; nothing is hidden. Always with "ask our staff" |
+| Suggestions | "Make it a meal", "You might also like" once before paying, and Most liked and Featured as the first sections |
+| Promo codes and points | Both. For points the customer scans the kiosk with their phone and signs in on the brand's website. Nobody types a password on the kiosk |
+| No connection | The kiosk stops and sends people to the counter. It comes back by itself |
+| Open | While a till shift is open in the shop. Staff can pause a kiosk |
+| Card money | Counted apart as "Kiosk", in nobody's shift. Money paid at the counter belongs to the shift of that till |
+| Idle screen | The brand's own banners and offers, with "Touch to order" |
+| Someone walks away | After 1 minute "Are you still there?", and 20 seconds later the basket is cleared. Longer on the allergen page, never during a card payment |
+| Accessibility buttons | Not for now (easy reach, larger text, high contrast and calling staff were offered). Normal text is large and clear |
+| Language | English only |
+| Staff | Hold a corner of the screen, then a manager's name and PIN. Signing out needs email and password |
+| Added by us, agreed | A switch to hide a dish from the kiosk, for example alcohol, which needs an age check. Numbers K-0001 and up. Codes that are "once per customer" or "first order only" need the phone sign-in |
+
+Phases: 25. Orders, payment, settings and reports on the server. 26. Promo codes, points and signing in by phone. 27. The app. 28. A full check on the tablet.

@@ -28,6 +28,7 @@ class StoreCheckout
         private GatewayFactory $gateways,
         private LoyaltyService $loyalty,
         private DeliveryQuoter $quoter,
+        private CheckoutRewards $rewards,
     ) {}
 
     /** @return array<string, mixed> validation rules for the dishes in a basket */
@@ -140,7 +141,7 @@ class StoreCheckout
             'total' => $priced['total'], 'vat' => $priced['vat'], 'delivery' => $quote,
             'promo' => $promo ? ['code' => $promo->code, 'text' => $promo->describe()] : null,
             'points' => $points ? $points + [
-                'usable' => $this->orders->usablePoints($priced['subtotal'], $promo, $points['balance']),
+                'usable' => $this->rewards->usablePoints($priced['subtotal'], $promo, $points['balance']),
                 'earns' => $customer ? intdiv($priced['total'] - ($quote['fee'] ?? 0), 100) * $points['per_pound'] : 0,
             ] : null,
         ];

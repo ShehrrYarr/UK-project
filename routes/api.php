@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Customer\AccountController;
 use App\Http\Controllers\Api\Customer\OrderController;
 use App\Http\Controllers\Api\Customer\StoreController;
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\KioskController;
 use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\TvController;
@@ -51,6 +52,25 @@ Route::prefix('kitchen')->group(function () {
         Route::get('orders', 'orders');
         Route::post('orders/{order}/move', 'move');
         Route::post('orders/{order}/seen', 'seen');
+    });
+});
+
+// ---- Fryline Kiosk ----
+Route::prefix('kiosk')->group(function () {
+    Route::middleware('device:kiosk,setup')->controller(DeviceController::class)->group(function () {
+        Route::get('shops', 'shopNames');
+        Route::post('link', 'linkShop');
+    });
+
+    Route::middleware('device:kiosk')->controller(KioskController::class)->whereUuid('order')->group(function () {
+        Route::get('bundle', 'bundle');
+        Route::post('price', 'price');
+        Route::post('orders', 'place');
+        Route::get('orders/{order}', 'show');
+        Route::post('orders/{order}/cancel', 'cancel');
+        Route::post('orders/{order}/test-payment', 'testPayment');
+        Route::post('staff', 'staff');
+        Route::post('pause', 'pause');
     });
 });
 

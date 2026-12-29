@@ -50,7 +50,7 @@
       ${row('Opened', s.opened)}${s.closed ? row('Closed', s.closed) : ''}${row('Printed', s.printed)}${line}
       ${row('Orders', s.orders)}${row('Sales', p(s.gross), 'b')}${row('Net', p(s.net))}${row('VAT', p(s.vat))}${row('Discounts given', p(s.discounts))}${row('Service fees', p(s.fees))}${line}
       <table><tr><th>VAT rate</th><th>Net</th><th>VAT</th><th>Gross</th></tr>${s.vat_lines.map((v) => `<tr><td>${Number(v.rate)}%</td><td>${p(v.net)}</td><td>${p(v.vat)}</td><td>${p(v.gross)}</td></tr>`).join('')}</table>${line}
-      ${row('Cash sales', p(s.cash_sales))}${row('Card sales', p(s.card_sales))}${row('Cash refunds', p(s.cash_refunds))}${row('Card refunds', p(s.card_refunds))}${Number(s.online_refunds) ? row('Refunds of online payments', p(s.online_refunds)) : ''}${line}
+      ${row('Cash sales', p(s.cash_sales))}${row('Card sales', p(s.card_sales))}${row('Cash refunds', p(s.cash_refunds))}${row('Card refunds', p(s.card_refunds))}${Number(s.online_refunds) ? row('Refunds of online payments', p(s.online_refunds)) : ''}${Number(s.kiosk_refunds) ? row('Refunds of kiosk cards', p(s.kiosk_refunds)) : ''}${line}
       ${row('Opening cash', p(s.opening_cash))}${row('Cash paid in', p(s.paid_in))}${row('Cash paid out', p(s.paid_out))}${row('Expected in drawer', p(s.expected_cash), 'b')}
       ${s.actual_cash !== null ? row('Counted', p(s.actual_cash), 'b') + row('Difference', p(s.difference), 'b') : ''}
       ${(s.tips || []).length ? line + '<b>Driver tips paid online</b>' + s.tips.map((t) => row(`${t.name} (${t.orders})`, p(t.total))).join('') + '<div>For the whole shop. Not in sales or the drawer.</div>' : ''}

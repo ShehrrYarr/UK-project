@@ -356,3 +356,52 @@ Also not in version 1: donations, a rewards arcade, a message centre and surveys
 - **A code that turns out not to be for this person is taken off** at the checkout, with the reason and the new total.
 - **Signing out clears the person's orders, details and addresses** from the phone.
 - **Each brand's app needs its own signing key** before customers get it. It cannot be changed later without everyone installing the app again.
+
+## Fryline TV Menu, the menu screens in the shop (Phase 24)
+
+Agreed with the owner on 29 December 2026.
+
+| Area | Decision |
+|---|---|
+| Purpose | A menu board: dishes, photos and prices. No order numbers |
+| Look | Strong blocks of colour, meals and big prices, in the style of a well-known chicken chain. Only ideas from the layout, no logo or pictures of theirs. One design, in the brand's own logo and the two colours of its online shop |
+| Devices | Android TV and Google TV, built in or as a box or stick |
+| Number of TVs | Several for each shop, each with its own part of the menu (up to 12). A shop with one TV gives it everything |
+| Direction | Lying wide or standing upright, chosen for each TV. The picture turns, not the TV's setting |
+| Prices | One price; both, with "Eat In" and "Takeaway", where they differ |
+| Control | "TV menus" on the website, for the Shop Admin and Super Admin, with a preview of each TV |
+| Connecting | The TV shows a code and a QR code. Nobody types an address or a password with the remote control |
+| Filling a TV | Pick categories, Most liked, Featured and posters, and put them in order. New dishes appear by themselves. Single dishes can be hidden from the TVs |
+| Many dishes | Pages that change after 5 to 120 seconds, set for each TV |
+| Promotions | Own pictures (posters). No videos |
+| Times of day, such as breakfast | Not in version 1 |
+| Sold out | Grey with "Sold out" instead of the price. A dish that is switched off disappears |
+| Allergens | On every menu page: "Food allergy or intolerance? Please ask our staff before you order." |
+| Calories | Not in version 1, see below |
+| Test device | The owner's Fire HD 10 tablet. No TV yet |
+
+**Calories: some brands must not use the screens yet.** In England, a business with 250 or more employees must show calories on its menu boards, also on electronic ones, and franchise shops can count together. Fryline stores no calories. Such a brand needs them added first. Source: the government's [guidance on calorie labelling](https://www.gov.uk/government/publications/calorie-labelling-in-the-out-of-home-sector/calorie-labelling-in-the-out-of-home-sector-implementation-guidance). The page "TV menus" says so too. This is our reading, not legal advice.
+
+**Allergens:** the government's [best practice](https://www.gov.uk/government/publications/allergen-information-for-non-prepacked-foods-best-practice/allergen-information-for-non-prepacked-foods-best-practice) wants a clear message where the information is, when it is not on the menu itself. Staff see the allergens of a dish at the till.
+
+### How it works
+
+- **The website draws the screen, and the app only opens it.** `/tv` is a page with its own small script (`tv.js`, `tv.css`, `tv-sw.js`). So a new design reaches every TV without a new app, the preview on the website is exactly what the TV shows, and any browser can show it too. The app (`USFMS\TV`, its own Git repository) adds what a page cannot do: open by itself after a power cut, keep the screen on, and start the page again when it crashes, freezes or has never loaded.
+- **The app knows the address of the platform, not of a brand.** All other apps ask for the store link; a TV does not, because nobody should type with a remote control. The address goes in when the app is built. Which shop it belongs to follows from the code.
+- **A TV never holds a password.** It gets a token that is worth nothing until a manager enters the code. A code works once, for 15 minutes, and a manager has 10 tries in a minute.
+- **A TV stays connected when the manager who connected it leaves**, unlike a till or kitchen screen. It shows only what every customer in the shop sees, and a dark menu would punish the shop. It stops when it is disconnected, when its shop is closed and when the brand is suspended.
+- **Prices come from the till's own calculation** (`OrderPricer`), always with VAT. A dish with a choice that must be made shows its cheapest version, with "From" when the choice changes the price. Fees that are added by themselves, such as a service charge, are named at the bottom of every page.
+- **"Sold out" needs "Block sales when ingredients run out"** in the shop's settings, because only then does the till refuse the dish. In other shops staff switch the dish off, and it disappears.
+- **Changes arrive within about ten seconds.** Each shop has a second small file next to the one for orders (`ShopPulse::menuChanged`). It changes with every dish, price, poster and setting that a TV shows. The TV looks at it every ten seconds and asks for the menu only when it is different. **Code that changes the menu with a bulk `update()` must call `ShopPulse::menuChanged` or `brandChanged` itself**, as Highlights and Taxes do. Every five minutes the TV asks anyway; every minute where stock can sell out.
+- **Without a connection** the TV keeps the last menu, also after it was switched off and on. A small red dot appears after a minute. Prices can be old then: the till is always right.
+- **Against a burned-in picture:** pages change, each one shifts by a few pixels, and the coloured band changes sides every ten minutes. A TV that shows one single page all day has only the last two, so give it two pages or a poster.
+- **Every night between 3 and 5** the page loads afresh, so that a small TV box stays quick.
+- **The demo brand** gets three TVs in Camden. Resetting the demo disconnects any TV that was connected to it.
+
+### Checked and not checked
+
+Checked on 29 December 2026: the page at 1920 x 1080 and 1080 x 1920 in a browser, and the app on the Fire HD 10: connecting with a code, wide and upright, starting without a connection, opening by itself after the tablet restarted (about a minute after it was ready), and coming back after a crash and after a freeze of the page (about three minutes). In the browser a new price took 6 seconds, and disconnecting and a server that was away were tried too.
+
+Not checked: a real Android TV with its remote control, an older TV box, how it reads from several metres away, a full day without stopping, the change of sides every ten minutes, and the app against a server with HTTPS, in a subfolder or on a brand's own domain.
+
+**On a TV, also look at its own settings.** Many TVs switch themselves off after some hours without the remote control ("Auto power off", "Energy saver", "Inactivity"). That must be off, and no app can do it. Before the first shop gets the app it needs its own signing key.

@@ -42,6 +42,19 @@ final class StoreTemplates
         return isset(self::ALL[$key]) ? $key : self::DEFAULT;
     }
 
+    /**
+     * The brand's two colours, or the template's when it chose none, each with a readable text colour for on top.
+     *
+     * @param  array<string, mixed>  $content  of the storefront
+     * @return array{brand: string, on_brand: string, accent: string, on_accent: string}
+     */
+    public static function colours(?string $template, array $content): array
+    {
+        $pick = fn (string $which) => preg_match('/^#[0-9a-f]{6}$/i', (string) ($content["{$which}_color"] ?? '')) ? $content["{$which}_color"] : self::get($template)[$which];
+
+        return ['brand' => $pick('brand'), 'on_brand' => self::textOn($pick('brand')), 'accent' => $pick('accent'), 'on_accent' => self::textOn($pick('accent'))];
+    }
+
     /** Black or white, whichever is easier to read on this background. */
     public static function textOn(string $hex): string
     {

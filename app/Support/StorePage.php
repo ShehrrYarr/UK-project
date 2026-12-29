@@ -55,10 +55,9 @@ class StorePage extends StoreContent
     /** The template's colour variables, with text colours that stay readable on whatever the brand picked. */
     public function colours(): string
     {
-        $brand = $this->colour('brand');
-        $accent = $this->colour('accent');
+        ['brand' => $brand, 'on_brand' => $onBrand, 'accent' => $accent, 'on_accent' => $onAccent] = StoreTemplates::colours($this->template, $this->content);
 
-        return "--brand:{$brand};--on-brand:".StoreTemplates::textOn($brand).";--accent:{$accent};--on-accent:".StoreTemplates::textOn($accent);
+        return "--brand:{$brand};--on-brand:{$onBrand};--accent:{$accent};--on-accent:{$onAccent}";
     }
 
     /** @return Collection<int, array<string, mixed>> */

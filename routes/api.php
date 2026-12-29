@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Customer\StoreController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
+use App\Http\Controllers\Api\TvController;
 use Illuminate\Support\Facades\Route;
 
 // Everything here starts with /api/v1. docs/API.md describes it for the people who build the apps.
@@ -96,4 +97,10 @@ Route::prefix('store/{brand}')->where(['token' => '[A-Za-z0-9]{40}'])->whereNumb
             });
         });
     });
+});
+
+// ---- Fryline TV Menu ----
+Route::prefix('tv')->controller(TvController::class)->group(function () {
+    Route::post('pair', 'pair')->middleware('throttle:30,1');
+    Route::get('menu', 'menu')->middleware('device:tv');
 });

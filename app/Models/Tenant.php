@@ -15,7 +15,7 @@ class Tenant extends Model
     /** First URL segments the platform uses itself. */
     public const RESERVED_SLUGS = [
         '_template', 'admin', 'api', 'assets', 'build', 'css', 'demo', 'fonts', 'god', 'images', 'js',
-        'livewire', 'login', 'logout', 'public', 'storage', 'ufms', 'up', 'vendor',
+        'livewire', 'login', 'logout', 'public', 'storage', 'tv', 'ufms', 'up', 'vendor',
     ];
 
     public const SLUG_PATTERN = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/';

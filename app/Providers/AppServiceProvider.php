@@ -7,13 +7,26 @@ use App\Http\Middleware\EnsureGodMode;
 use App\Http\Middleware\EnsureShopAccess;
 use App\Http\Middleware\EnsureTenantAccess;
 use App\Http\Middleware\ResolveTenantFromSlug;
+use App\Models\Category;
+use App\Models\ComboSlot;
+use App\Models\ComboSlotOption;
+use App\Models\Device;
+use App\Models\MenuItem;
+use App\Models\MenuItemRecipe;
+use App\Models\Modifier;
+use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Purchase;
 use App\Models\Refund;
+use App\Models\ServiceFee;
 use App\Models\Shop;
 use App\Models\StockTransfer;
+use App\Models\Storefront;
+use App\Models\TaxRate;
 use App\Models\Tenant;
+use App\Models\TvPoster;
+use App\Models\TvScreen;
 use App\Models\User;
 use App\Observers\RewardCustomer;
 use App\Observers\TellCustomer;
@@ -60,6 +73,18 @@ class AppServiceProvider extends ServiceProvider
         Order::saved(fn (Order $order) => ShopPulse::changed($order->shop_id));
         OnlineOrder::saved(fn (OnlineOrder $online) => ShopPulse::changed($online->shop_id));
         Refund::created(fn (Refund $refund) => ShopPulse::changed($refund->shop_id));
+
+        // And the TVs these. A null shop means that every shop of the brand is affected.
+        foreach ([Category::class, MenuItem::class, MenuItemRecipe::class, ComboSlot::class, ComboSlotOption::class, Modifier::class, ModifierGroup::class, ServiceFee::class, TaxRate::class, TvPoster::class, TvScreen::class] as $model) {
+            $tell = fn (Model $row) => $row->shop_id === null ? ShopPulse::brandChanged($row->tenant_id) : ShopPulse::menuChanged($row->shop_id);
+            $model::saved($tell);
+            $model::deleted($tell);
+        }
+        // A disconnected TV notices at once.
+        Device::updated(fn (Device $device) => $device->app === Device::TV && $device->wasChanged('revoked_at') ? ShopPulse::menuChanged($device->shop_id) : null);
+        Shop::saved(fn (Shop $shop) => ShopPulse::menuChanged($shop->id));
+        Storefront::saved(fn (Storefront $storefront) => ShopPulse::brandChanged($storefront->tenant_id));
+        Tenant::saved(fn (Tenant $tenant) => ShopPulse::brandChanged($tenant->id));
 
         // Short names in the ledger, so renaming a class never breaks old rows.
         Relation::enforceMorphMap([

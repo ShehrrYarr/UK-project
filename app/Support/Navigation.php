@@ -130,6 +130,7 @@ class Navigation
                 'Menu' => [
                     ['Menu items', 'ri-restaurant-2-line', $to('menu')],
                     ...($this->context->tenant()->hasOnlineOrdering() ? [['Highlights', 'ri-star-line', $to('highlights')]] : []),
+                    ['TV menus', 'ri-tv-2-line', $to('tv')],
                     ['Modifiers', 'ri-list-settings-line', $to('modifiers')],
                     ['Discounts', 'ri-coupon-3-line', $to('discounts')],
                 ],

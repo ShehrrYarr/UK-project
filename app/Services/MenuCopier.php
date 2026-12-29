@@ -54,7 +54,7 @@ class MenuCopier
             foreach ($items as $item) {
                 $copy = MenuItem::create([
                     'shop_id' => $to->id, 'category_id' => $categories[$item->category_id], 'tax_rate_id' => $this->taxRateFor($item->taxRate, $to),
-                ] + $item->only(['type', 'name', 'sku', 'description', 'image_path', 'price_eat_in', 'price_takeaway', 'price_online', 'is_online', 'liked_rank', 'featured_rank', 'sort_order', 'is_active']));
+                ] + $item->only(['type', 'name', 'sku', 'description', 'image_path', 'price_eat_in', 'price_takeaway', 'price_online', 'is_online', 'is_on_tv', 'liked_rank', 'featured_rank', 'sort_order', 'is_active']));
                 $copies[$item->id] = $copy->id;
 
                 $recipes[] = $item->recipes->map(fn ($line) => $row + ['menu_item_id' => $copy->id] + $line->only(['ingredient_id', 'quantity_required']))->all();

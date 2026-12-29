@@ -9,6 +9,7 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\TvController;
 use App\Support\DemoLogins;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
@@ -41,6 +42,11 @@ Route::prefix('god')->name('god.')->group(function () {
 // The apps ask this about the store link the owner enters. Outside the group below, because it needs no session and
 // must answer on the platform as well once the brand has its own domain.
 Route::get('{tenant_slug}/app.json', StoreLinkController::class)->name('store-link')->withoutMiddleware('web')->middleware('throttle:60,1');
+
+// ---- TVs in the shops ----
+// The page a TV has open. No session: it must never expire, and a TV has a token of its own.
+Route::get('tv', [TvController::class, 'screen'])->name('tv')->withoutMiddleware('web');
+Route::get('tv/connect', [TvController::class, 'connect'])->name('tv.connect')->middleware('throttle:30,1');
 
 // ---- Tenants: /{tenant_slug}/... ----
 Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
@@ -114,6 +120,8 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Volt::route('transfers/{transfer}', 'tenant.transfer-form')->name('transfer')->where('transfer', 'new|[0-9]+');
     });
 
+    Route::get('tv-connect', [TvController::class, 'chooseShop'])->name('tenant.tv-connect')->middleware('tenant.access:super_admin,shop_admin');
+
     // ---- One shop: /{tenant_slug}/shops/{shop}/... ----
     Route::prefix('shops/{shop}')->whereNumber('shop')->name('shop.')->middleware(['tenant.access', 'shop.access'])->group(function () {
         Route::get('/', [SessionController::class, 'shopHome'])->name('home');
@@ -124,6 +132,8 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             }
             Volt::route('taxes', 'tenant.taxes')->name('taxes');
             Volt::route('online', 'shop.online')->name('online');
+            Volt::route('tv', 'shop.tv')->name('tv');
+            Route::get('tv/{screen}/preview', [TvController::class, 'preview'])->name('tv.preview')->whereNumber('screen');
             Volt::route('menu/{item}', 'shop.menu-item')->name('menu-item')->where('item', 'new|[0-9]+');
         });
 

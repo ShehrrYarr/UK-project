@@ -25,6 +25,7 @@ class MenuItem extends ShopModel
             'price_online' => 'decimal:2',
             'is_online' => 'boolean',
             'is_on_tv' => 'boolean',
+            'is_on_kiosk' => 'boolean',
             'liked_rank' => 'integer',
             'featured_rank' => 'integer',
             'is_active' => 'boolean',

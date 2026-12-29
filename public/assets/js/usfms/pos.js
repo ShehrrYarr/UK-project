@@ -513,7 +513,7 @@
           try {
             const receipt = cancelling
               ? await this.api('POST', `/orders/${order.id}/cancel`, body)
-              : await this.api('POST', `/orders/${order.id}/refund`, { ...body, shift_id: this.shift.id, method: method === 'online' ? 'card' : method, items: items.map(({ id, quantity }) => ({ id, quantity: Number(quantity) })) });
+              : await this.api('POST', `/orders/${order.id}/refund`, { ...body, shift_id: this.shift.id, method: method === 'cash' ? 'cash' : 'card', items: items.map(({ id, quantity }) => ({ id, quantity: Number(quantity) })) });
             close('refund');
             if (cancelling) toast('Order cancelled.'); else this.showPaper(usfmsPrint.page(usfmsPrint.receipt(receipt)));
           } finally { this.refund.pin = ''; }

@@ -19,6 +19,8 @@ use App\Tenancy\TenantContext;
  */
 class TvMenu
 {
+    public const ALLERGY = 'Food allergy or intolerance? Please ask our staff before you order.';
+
     public function __construct(private MenuCatalog $menus, private OnlineMenu $online, private OrderPricer $pricer, private TenantContext $context) {}
 
     /** @return array<string, mixed> money in pence */
@@ -36,8 +38,8 @@ class TvMenu
             'turn' => $screen->turn,
             'seconds' => $screen->seconds,
             'slides' => $this->slides($shop, $screen, $catalog),
-            'allergy' => 'Food allergy or intolerance? Please ask our staff before you order.',
-            'fees' => $this->fees($catalog),
+            'allergy' => self::ALLERGY,
+            'fees' => self::fees($catalog),
         ];
     }
 
@@ -147,7 +149,7 @@ class TvMenu
     }
 
     /** @return list<string> UK rules: a charge nobody can avoid has to be as clear as the prices */
-    private function fees(array $catalog): array
+    public static function fees(array $catalog): array
     {
         $notes = [];
         foreach ($catalog['fees'] as $fee) {

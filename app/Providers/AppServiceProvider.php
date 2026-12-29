@@ -17,9 +17,11 @@ use App\Models\Modifier;
 use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\Order;
+use App\Models\PromoCode;
 use App\Models\Purchase;
 use App\Models\Refund;
 use App\Models\ServiceFee;
+use App\Models\Shift;
 use App\Models\Shop;
 use App\Models\StockTransfer;
 use App\Models\Storefront;
@@ -80,8 +82,11 @@ class AppServiceProvider extends ServiceProvider
             $model::saved($tell);
             $model::deleted($tell);
         }
-        // A disconnected TV notices at once.
-        Device::updated(fn (Device $device) => $device->app === Device::TV && $device->wasChanged('revoked_at') ? ShopPulse::menuChanged($device->shop_id) : null);
+        // A TV or kiosk that is disconnected or paused notices at once.
+        Device::updated(fn (Device $device) => $device->shop_id && in_array($device->app, [Device::TV, 'kiosk'], true) && $device->wasChanged(['revoked_at', 'paused_at']) ? ShopPulse::menuChanged($device->shop_id) : null);
+        // The kiosks are open while a till is.
+        Shift::saved(fn (Shift $shift) => $shift->wasRecentlyCreated || $shift->wasChanged('status') ? ShopPulse::menuChanged($shift->shop_id) : null);
+        PromoCode::saved(fn (PromoCode $promo) => ShopPulse::brandChanged($promo->tenant_id));
         Shop::saved(fn (Shop $shop) => ShopPulse::menuChanged($shop->id));
         Storefront::saved(fn (Storefront $storefront) => ShopPulse::brandChanged($storefront->tenant_id));
         Tenant::saved(fn (Tenant $tenant) => ShopPulse::brandChanged($tenant->id));

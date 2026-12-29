@@ -24,6 +24,12 @@ class PromoCode extends TenantModel
         return $this->hasMany(OnlineOrder::class)->tap(self::real(...));
     }
 
+    /** The same at the kiosks. */
+    public function kioskUses(): HasMany
+    {
+        return $this->hasMany(KioskOrder::class)->tap(self::realAtKiosk(...));
+    }
+
     public static function normalise(string $code): string
     {
         return strtoupper(preg_replace('/\s+/', '', $code));
@@ -53,7 +59,7 @@ class PromoCode extends TenantModel
         if ($this->hasEnded()) {
             return "{$this->code} has ended.";
         }
-        if ($this->max_uses !== null && $this->uses()->count() >= $this->max_uses) {
+        if ($this->max_uses !== null && $this->uses()->count() + $this->kioskUses()->count() >= $this->max_uses) {
             return "{$this->code} has been used up.";
         }
         if ($subtotal !== null && $subtotal < Decimal::toPence($this->min_spend)) {
@@ -65,12 +71,19 @@ class PromoCode extends TenantModel
                 ->where(fn (Builder $q) => $q->when($customer, fn (Builder $q) => $q->orWhere('customer_id', $customer->id))
                     ->when($email, fn (Builder $q) => $q->orWhere('customer_email', $email))
                     ->when($phone, fn (Builder $q) => $q->orWhere('customer_phone', $phone)));
-            if ($before->exists()) {
+            $atKiosk = $customer && KioskOrder::where('customer_id', $customer->id)->tap(self::realAtKiosk(...))
+                ->when($this->for_whom === 'once', fn (Builder $q) => $q->where('promo_code_id', $this->id))->exists();
+            if ($atKiosk || $before->exists()) {
                 return $this->for_whom === 'once' ? "You have already used {$this->code}." : "{$this->code} is for your first order only.";
             }
         }
 
         return null;
+    }
+
+    private static function realAtKiosk(Builder|HasMany $query): void
+    {
+        $query->where('state', '!=', KioskOrder::CLOSED)->whereDoesntHave('order', fn (Builder $q) => $q->where('status', OrderStatus::Cancelled));
     }
 
     private static function real(Builder|HasMany $query): void

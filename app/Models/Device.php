@@ -15,6 +15,7 @@ class Device extends TenantModel
     public const APPS = [
         'pos' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
         'kitchen' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
+        'kiosk' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
     ];
 
     /** Not in the list above, because a TV is connected with a code (TvPairing) and never with a password. */
@@ -27,7 +28,7 @@ class Device extends TenantModel
 
     protected function casts(): array
     {
-        return ['last_seen_at' => 'datetime', 'revoked_at' => 'datetime'];
+        return ['last_seen_at' => 'datetime', 'paused_at' => 'datetime', 'revoked_at' => 'datetime'];
     }
 
     public function shop(): BelongsTo

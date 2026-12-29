@@ -156,9 +156,9 @@ class InventoryService
     }
 
     /** Safe to call twice: a second call, such as a repeated offline sync, does nothing. */
-    public function deductForOrder(Order $order, ?User $user = null): void
+    public function deductForOrder(Order $order, ?User $user = null, bool $sold = false): void
     {
-        $this->transaction(function () use ($order, $user) {
+        $this->transaction(function () use ($order, $user, $sold) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
 
             if ($order->stock_deducted_at !== null) {
@@ -170,8 +170,8 @@ class InventoryService
                 $this->ingredientsFor($order),
             );
 
-            // An offline sale has already happened, so it is recorded whatever the stock says.
-            if ($order->synced_at === null && $order->shop->block_out_of_stock) {
+            // An offline sale, or one the card was charged for, has already happened, so it is recorded whatever the stock says.
+            if (! $sold && $order->synced_at === null && $order->shop->block_out_of_stock) {
                 $this->requireAvailable($order->shop_id, $changes);
             }
 

@@ -22,7 +22,7 @@ new #[Title('Menu item')] class extends Component
 
     /** @var array<string, mixed> */
     public array $form = ['name' => '', 'type' => 'item', 'category_id' => '', 'sku' => '', 'description' => '', 'price_eat_in' => '', 'price_takeaway' => '',
-        'tax_rate_id' => '', 'sort_order' => '0', 'groups' => [], 'is_active' => true, 'is_online' => true, 'is_on_tv' => true, 'price_online' => ''];
+        'tax_rate_id' => '', 'sort_order' => '0', 'groups' => [], 'is_active' => true, 'is_online' => true, 'is_on_tv' => true, 'is_on_kiosk' => true, 'price_online' => ''];
 
     /** @var list<array{ingredient_id: string, quantity: string, unit: string}> */
     public array $recipe = [];
@@ -44,7 +44,7 @@ new #[Title('Menu item')] class extends Component
             'description' => $model->description ?? '', 'price_eat_in' => $model->price_eat_in, 'price_takeaway' => $model->price_takeaway,
             'tax_rate_id' => (string) $model->tax_rate_id, 'sort_order' => (string) $model->sort_order,
             'groups' => $model->modifierGroups->sortBy('pivot.sort_order')->pluck('id')->map(fn ($id) => (string) $id)->values()->all(),
-            'is_active' => $model->is_active, 'is_online' => $model->is_online, 'is_on_tv' => $model->is_on_tv, 'price_online' => $model->price_online ?? '',
+            'is_active' => $model->is_active, 'is_online' => $model->is_online, 'is_on_tv' => $model->is_on_tv, 'is_on_kiosk' => $model->is_on_kiosk, 'price_online' => $model->price_online ?? '',
         ];
         $this->recipe = $model->recipes->map(fn ($line) => ['ingredient_id' => (string) $line->ingredient_id, 'quantity' => qty($line->quantity_required), 'unit' => $line->ingredient->unit->value])->all();
         $this->slots = $model->comboSlots->sortBy('sort_order')->map(fn ($slot) => ['name' => $slot->name, 'quantity' => (string) $slot->quantity,
@@ -147,6 +147,7 @@ new #[Title('Menu item')] class extends Component
             'form.price_online' => 'nullable|numeric|decimal:0,2|min:0|max:99999',
             'form.is_online' => 'boolean',
             'form.is_on_tv' => 'boolean',
+            'form.is_on_kiosk' => 'boolean',
             'form.tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('tenant_id', $tenantId)->where(fn ($q) => $q->whereNull('shop_id')->orWhere('shop_id', $shopId))],
             'form.sort_order' => 'required|integer|min:0|max:9999',
             'form.groups' => 'array',
@@ -398,6 +399,7 @@ new #[Title('Menu item')] class extends Component
                     @endif
                     <x-ui.switch label="On sale" model="form.is_active" />
                     <x-ui.switch label="Show on the TVs in the shop" model="form.is_on_tv" />
+                    <x-ui.switch label="Sell at the kiosks" model="form.is_on_kiosk" hint="Turn off what staff must sell in person, such as alcohol. It can still be a choice in a meal." />
                 </div>
             </div>
             <div class="card">

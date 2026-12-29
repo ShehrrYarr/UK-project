@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\PosException;
+use App\Models\KioskOrder;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -13,17 +14,18 @@ use App\Models\Refund;
 use App\Models\Shift;
 use App\Models\User;
 use App\Payments\GatewayFactory;
+use App\Payments\Kiosk\CardReaders;
 use App\Payments\PaymentFailed;
 use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 
 class RefundService
 {
-    public function __construct(private InventoryService $inventory, private ShiftService $shifts, private GatewayFactory $gateways, private LoyaltyService $loyalty) {}
+    public function __construct(private InventoryService $inventory, private ShiftService $shifts, private GatewayFactory $gateways, private CardReaders $readers, private LoyaltyService $loyalty) {}
 
     /**
      * Refunds whole units of order lines. Service fees go back only once everything is refunded.
-     * An order paid online is always refunded to the customer's card, whatever $method says.
+     * An order paid online or by card at a kiosk is always refunded to the customer's card, whatever $method says.
      *
      * @param  array<int, int>  $quantities  units by top-level order line id
      * @param  bool  $prepared  true when the food was already made, so it counts as wastage
@@ -67,8 +69,11 @@ class RefundService
             }
 
             $online = OnlineOrder::lockForUpdate()->where('order_id', $order->id)->where('payment_state', 'captured')->first();
+            $kiosk = KioskOrder::lockForUpdate()->where('order_id', $order->id)->where('payment_state', 'approved')->first();
             $refund = Refund::create([
-                'shop_id' => $order->shop_id, 'order_id' => $order->id, 'shift_id' => $shift->id, 'method' => $online ? PaymentMethod::Online->value : $method,
+                'shop_id' => $order->shop_id, 'order_id' => $order->id, 'shift_id' => $shift->id, 'method' => match (true) {
+                    $online !== null => PaymentMethod::Online->value, $kiosk !== null => PaymentMethod::Kiosk->value, default => $method,
+                },
                 'amount' => Decimal::fromPence($amount), 'vat_amount' => Decimal::fromPence($vat), 'reason' => $reason,
                 'returned_to_stock' => ! $prepared, 'items_json' => $details, 'created_by' => $cashier->id, 'approved_by' => $approver->id,
             ]);
@@ -82,6 +87,9 @@ class RefundService
             $order->update($changes);
             if ($online) {
                 $this->refundOnline($online, $amount, $everything);
+            }
+            if ($kiosk && $amount > 0) {
+                $this->refundKiosk($kiosk, $amount);
             }
             $this->loyalty->sync($order); // a second partial refund changes no column that an observer would notice
 
@@ -108,6 +116,16 @@ class RefundService
         }
     }
 
+    private function refundKiosk(KioskOrder $kiosk, int $amount): void
+    {
+        $before = Decimal::toPence((string) Refund::where('order_id', $kiosk->order_id)->sum('amount')) - $amount;
+        try {
+            $this->readers->named($kiosk->gateway)->refund($kiosk->payment_ref, $amount, "refund-{$kiosk->client_uuid}-{$before}-{$amount}");
+        } catch (PaymentFailed $e) {
+            throw new PosException("Nothing was refunded. {$e->getMessage()}", 'refund_failed', 502);
+        }
+    }
+
     /** Cancels an order that was never paid. */
     public function cancel(Order $order, string $reason, bool $prepared, User $cashier): Order
     {
@@ -122,7 +140,9 @@ class RefundService
             }
             // When taking the payment failed, OnlineOrderService::tend() releases the card after this.
             $this->inventory->returnForOrder($order, $cashier, "Cancelled: {$reason}", null, $prepared);
-            $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
+            // The kitchen never saw a kiosk order that was waiting for its payment, so nobody there has to confirm this.
+            $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => $reason, 'cancel_seen_at' => $order->status === OrderStatus::Waiting ? now() : null]);
+            KioskOrder::where('order_id', $order->id)->update(['state' => KioskOrder::CLOSED]);
 
             return $order;
         }, attempts: 3);

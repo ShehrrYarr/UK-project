@@ -1,4 +1,4 @@
-@php($next = request('next', old('next')) === 'checkout' ? 'checkout' : null)
+@php($next = in_array($next = request('next', old('next')), ['checkout', 'kiosk'], true) ? $next : null)
 @php($rules = \App\Support\LoyaltyRules::of($s->tenant))
 <x-store.account-card :$s title="Create an account">
     <p>Save your addresses and order your favourites again in seconds.@if ($rules) You also earn {{ $rules->perPound }} {{ Str::plural('point', $rules->perPound) }} for every £1 you spend, and {{ $rules->points }} points take {{ money(\App\Support\Decimal::fromPence($rules->pence)) }} off an order.@endif</p>

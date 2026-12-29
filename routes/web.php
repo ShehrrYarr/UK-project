@@ -9,6 +9,7 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\StoreKioskController;
 use App\Http\Controllers\TvController;
 use App\Support\DemoLogins;
 use Illuminate\Support\Facades\Route;
@@ -77,6 +78,12 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         });
         Route::post('stripe/webhook', 'stripeWebhook')->name('store.stripe.webhook');
         Route::post('uber/webhook', 'uberWebhook')->name('store.uber.webhook');
+    });
+
+    // From the QR code on a kiosk.
+    Route::prefix('kiosk/{code}')->controller(StoreKioskController::class)->where(['code' => '[A-Za-z0-9]{32}'])->middleware('throttle:60,1,store-kiosk')->group(function () {
+        Route::get('/', 'show')->name('store.kiosk');
+        Route::post('/', 'confirm');
     });
 
     Route::prefix('account')->controller(StoreAccountController::class)->name('store.')->group(function () {

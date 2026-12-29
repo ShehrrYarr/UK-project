@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\PosException;
+use App\Models\KioskOrder;
 use App\Models\MenuItem;
 use App\Models\OnlineOrder;
 use App\Models\Order;
@@ -73,8 +74,22 @@ class OrderService
                 throw new PosException('This order was paid by card online. The money is on its way.', 'not_payable', 409);
             }
             $this->storePayments($order, $shift, $payments, $cashier, now()->toImmutable());
-            // An online order belongs to the shift that takes its money.
-            $order->update(['payment_status' => PaymentStatus::Paid, 'shift_id' => $order->shift_id ?? $shift->id]);
+            // An online or kiosk order belongs to the shift that takes its money.
+            $changes = ['payment_status' => PaymentStatus::Paid, 'shift_id' => $order->shift_id ?? $shift->id];
+            if ($order->status !== OrderStatus::Waiting) {
+                $order->update($changes);
+
+                return $order;
+            }
+
+            // From a kiosk: it becomes a sale now, and the kitchen's clock starts.
+            $order->update($changes + ['status' => OrderStatus::Pending, 'placed_at' => now(), 'created_by' => $cashier->id]);
+            KioskOrder::where('order_id', $order->id)->update(['state' => KioskOrder::DONE]);
+            try {
+                $this->deductStock($order, $cashier);
+            } catch (InsufficientStockException $e) {
+                throw new PosException($e->getMessage(), 'out_of_stock');
+            }
 
             return $order;
         });
@@ -109,9 +124,10 @@ class OrderService
         return $order;
     }
 
-    public function deductStock(Order $order, ?User $user): void
+    /** @param  bool  $sold  the money was already taken, so missing stock cannot stop it any more */
+    public function deductStock(Order $order, ?User $user, bool $sold = false): void
     {
-        $this->inventory->deductForOrder($order, $user);
+        $this->inventory->deductForOrder($order, $user, $sold);
     }
 
     private function find(Shop $shop, string $uuid): ?Order

@@ -2,7 +2,7 @@
 
 use App\Enums\AmountType;
 use App\Livewire\Concerns\InteractsWithUi;
-use App\Models\{OnlineOrder, PromoCode};
+use App\Models\{KioskOrder, OnlineOrder, PromoCode};
 use App\Tenancy\TenantContext;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\{Locked, Title};
@@ -20,7 +20,7 @@ new #[Title('Promo codes')] class extends Component
 
     public function with(): array
     {
-        return ['codes' => PromoCode::withCount('uses')->withSum('uses', 'discount_amount')->orderByDesc('is_active')->orderBy('code')->get()];
+        return ['codes' => PromoCode::withCount(['uses', 'kioskUses'])->withSum('uses', 'discount_amount')->withSum('kioskUses', 'discount_amount')->orderByDesc('is_active')->orderBy('code')->get()];
     }
 
     public function edit(?int $id = null): void
@@ -53,7 +53,7 @@ new #[Title('Promo codes')] class extends Component
     public function delete(int $id): void
     {
         $promo = PromoCode::findOrFail($id);
-        if (OnlineOrder::where('promo_code_id', $id)->exists()) {
+        if (OnlineOrder::where('promo_code_id', $id)->exists() || KioskOrder::where('promo_code_id', $id)->exists()) {
             $this->toast('This code is used on past orders. Turn it off instead.', 'error');
 
             return;
@@ -67,7 +67,7 @@ new #[Title('Promo codes')] class extends Component
     <x-ui.header title="Promo codes" parent="Online customers">
         <button type="button" class="btn btn-primary" wire:click="edit"><i class="ri-add-line me-1"></i>New code</button>
     </x-ui.header>
-    <x-ui.table title="Codes customers type at the online checkout" :rows="$codes" empty="No promo codes yet.">
+    <x-ui.table title="Codes customers type at the online checkout or a kiosk" :rows="$codes" empty="No promo codes yet.">
         <x-slot:head><th>Code</th><th>Discount</th><th>Minimum order</th><th>Who</th><th>Last day</th><th>Used</th><th class="text-end">Given away</th><th>Status</th><th></th></x-slot:head>
         @foreach ($codes as $promo)
             <tr wire:key="{{ $promo->id }}">
@@ -76,8 +76,8 @@ new #[Title('Promo codes')] class extends Component
                 <td>{{ $promo->min_spend === '0.00' ? '-' : money($promo->min_spend) }}</td>
                 <td>{{ \App\Models\PromoCode::FOR_WHOM[$promo->for_whom] }}</td>
                 <td>{{ $promo->last_day?->format('d/m/Y') ?? '-' }}</td>
-                <td>{{ $promo->uses_count }}{{ $promo->max_uses ? " of {$promo->max_uses}" : '' }}</td>
-                <td class="text-end">{{ money((string) ($promo->uses_sum_discount_amount ?? '0')) }}</td>
+                <td>{{ $promo->uses_count + $promo->kiosk_uses_count }}{{ $promo->max_uses ? " of {$promo->max_uses}" : '' }}</td>
+                <td class="text-end">{{ money(bcadd((string) ($promo->uses_sum_discount_amount ?? '0'), (string) ($promo->kiosk_uses_sum_discount_amount ?? '0'), 2)) }}</td>
                 <td>@if ($promo->is_active && $promo->hasEnded()) <x-ui.badge color="secondary">Ended</x-ui.badge> @else <x-ui.status :active="$promo->is_active" /> @endif</td>
                 <td class="text-end">
                     <x-ui.action icon="ri-pencil-line" label="Edit" wire:click="edit({{ $promo->id }})" />

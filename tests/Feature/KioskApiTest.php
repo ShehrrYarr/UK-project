@@ -63,6 +63,7 @@ class KioskApiTest extends TestCase
         $answer = $this->api('GET', '/kiosk/bundle')->assertOk()->assertJsonPath('closed', null)->assertJsonPath('brand.name', $this->tenant->name)->assertJsonPath('shop.name', $this->shop->name)
             ->assertJsonPath('colours.brand', '#ffd400')->assertJsonPath('pay', ['card' => 'simulated', 'minutes' => 30])->assertJsonPath('managers', [['id' => $this->admin->id, 'name' => $this->admin->name]]);
         $this->assertNotEmpty($answer->json('banners'));
+        $this->assertCount(14, $answer->json('allergens'));
         $items = collect($answer->json('menu.items'))->keyBy('id');
         $this->assertSame([600, 550], [$items[$this->burger->id]['eat_in'], $items[$this->burger->id]['takeaway']]);
         $this->assertSame([300, 280], [$items[$fries->id]['eat_in'], $items[$fries->id]['takeaway']], 'The till\'s price, not the online one');

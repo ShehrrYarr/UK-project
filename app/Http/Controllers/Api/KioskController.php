@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Allergen;
 use App\Exceptions\PosException;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
@@ -59,6 +60,8 @@ class KioskController extends Controller
             'shop' => ['id' => $shop->id, 'name' => $shop->name],
             'colours' => StoreTemplates::colours($storefront->published_template, $storefront->published_content ?? []),
             'banners' => $content->banners(), 'offers' => $content->offers(),
+            // All of them, so that nobody reads a short list as "the others are safe".
+            'allergens' => array_map(fn (Allergen $allergen) => $allergen->label(), Allergen::cases()), 'allergy' => TvMenu::ALLERGY,
             'pay' => ['card' => $this->readers->current()?->name(), 'minutes' => KioskOrderService::COUNTER_MINUTES],
             'promo_codes' => $promo = PromoCode::where('is_active', true)->exists(),
             'points' => $points = $this->checkout->points(null),

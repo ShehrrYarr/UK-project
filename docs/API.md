@@ -246,7 +246,7 @@ Signs in like the till: store link, `POST /login` with `app: kiosk`, `GET /kiosk
 | `POST /kiosk/staff` | `user_id`, `pin` | `id`, `name`, `paused`. A manager's PIN opens the staff menu |
 | `POST /kiosk/pause` | `user_id`, `pin`, `paused` | `paused` |
 
-- The bundle has `closed` (`null`, `paused` or `no_shift`), `brand`, `shop`, `colours`, `banners`, `offers`, `pay` (`card` is `null` when no card company is connected; `minutes` is how long an unpaid order waits), `promo_codes`, `points` (the rules, or `null`), `sign_in`, `managers` for the PIN, `pulse`, `check`, `menu_hash` and `menu`.
+- The bundle has `closed` (`null`, `paused` or `no_shift`), `brand`, `shop`, `colours`, `banners`, `offers`, `allergens` (the names of all 14) and `allergy` (a text to show with them), `pay` (`card` is `null` when no card company is connected; `minutes` is how long an unpaid order waits), `promo_codes`, `points` (the rules, or `null`), `sign_in`, `managers` for the PIN, `pulse`, `check`, `menu_hash` and `menu`.
 - Look at `pulse` every 10 seconds and load the bundle when it is different, and every `check` seconds anyway. Send the last `menu_hash` as `hash`: while the menu is the same, `menu` is `null`.
 - Every dish has `eat_in` and `takeaway` in pence with VAT. `allergens` is `null` when the list is not complete; never show that as "none". A dish with `only_in_meals` is not sold alone.
 - An order has `uuid`, `state`, `declined`, `total`, `order_no` and `receipt`. `state` is `paying` (at the card reader), `waiting` (to be paid at the counter), `done` or `closed` (refused, stopped or not paid in time).

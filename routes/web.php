@@ -81,7 +81,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     });
 
     // From the QR code on a kiosk.
-    Route::prefix('kiosk/{code}')->controller(StoreKioskController::class)->where(['code' => '[A-Za-z0-9]{32}'])->middleware('throttle:30,1')->group(function () {
+    Route::prefix('kiosk/{code}')->controller(StoreKioskController::class)->where(['code' => '[A-Za-z0-9]{32}'])->middleware('throttle:60,1,store-kiosk')->group(function () {
         Route::get('/', 'show')->name('store.kiosk');
         Route::post('/', 'confirm');
     });

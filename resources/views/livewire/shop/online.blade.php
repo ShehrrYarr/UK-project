@@ -90,7 +90,7 @@ new #[Title('Online ordering')] class extends Component
             'settings.pay_on_collection' => 'boolean', 'settings.pay_on_delivery' => 'boolean', 'settings.auto_accept' => 'boolean',
             'settings.accept_minutes' => 'required|integer|between:2,60', 'settings.delivery_minutes' => 'required|integer|between:5,180',
             'settings.delivery_by' => 'required|in:distance,postcode',
-        ], [], ['settings.accept_minutes' => 'time to answer', 'settings.delivery_minutes' => 'delivery time'])['settings'];
+        ], [], ['settings.accept_minutes' => 'time to accept an order', 'settings.delivery_minutes' => 'delivery time'])['settings'];
         $context->shop()->update($data);
         $this->toast('Settings saved.');
     }
@@ -274,7 +274,7 @@ new #[Title('Online ordering')] class extends Component
                         <h6 class="mb-4">New orders</h6>
                         <x-ui.switch label="Accept orders automatically" model="settings.auto_accept" hint="Orders go straight to the kitchen screen. When off, staff accept or reject each one." live />
                         @unless ($settings['auto_accept'])
-                            <x-ui.input label="Time to answer" model="settings.accept_minutes" suffix="minutes" inputmode="numeric" hint="After this the order is rejected and any card payment is released." required />
+                            <x-ui.input label="Time to accept an order" model="settings.accept_minutes" suffix="minutes" inputmode="numeric" hint="After this the order is rejected and any card payment is released." required />
                         @endunless
                         <x-ui.input label="Extra time for delivery" model="settings.delivery_minutes" suffix="minutes" inputmode="numeric" hint="Added to this shop's preparation time of {{ $shop->prep_minutes }} minutes when telling customers how long it takes." required />
                     </div>

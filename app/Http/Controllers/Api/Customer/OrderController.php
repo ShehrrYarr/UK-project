@@ -49,7 +49,7 @@ class OrderController extends Controller
         if (! $this->customer() && ($data['points'] ?? 0) > 0) {
             throw new PosException('Sign in to use your points.', 'signed_out', 401);
         }
-        $online = $this->checkout->place($found, $data, $this->customer(), $replaces);
+        $online = $this->checkout->place($found, $data, $this->customer(), $replaces, OnlineOrder::WITH_APP);
         $pay = $this->checkout->toPay($online);
 
         return response()->json([

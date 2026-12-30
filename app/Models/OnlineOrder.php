@@ -20,6 +20,11 @@ class OnlineOrder extends ShopModel
 
     private const IN_PROGRESS_DAYS = 3;
 
+    /** What the customer ordered with (placed_with). Orders from before 30 December 2026 do not know. */
+    public const WITH_WEBSITE = 'web';
+
+    public const WITH_APP = 'app';
+
     protected function casts(): array
     {
         return [
@@ -76,6 +81,19 @@ class OnlineOrder extends ShopModel
         $query->where('state', OnlineOrderState::Accepted)->where('due_at', '>', now()->subDays(self::IN_PROGRESS_DAYS))->whereNull('delivered_at')
             ->whereHas('order', fn (Builder $q) => $q->where('status', '!=', OrderStatus::Cancelled)->where('payment_status', '!=', PaymentStatus::Refunded)
                 ->where(fn (Builder $q) => $q->where('order_source', OrderSource::Delivery)->orWhere('status', '!=', OrderStatus::Completed)));
+    }
+
+    /** Deliveries of the last days that nobody has marked as delivered. */
+    public function scopeNotDelivered(Builder $query): void
+    {
+        $query->where('service', 'delivery')->where('state', OnlineOrderState::Accepted)->whereNull('delivered_at')->where('due_at', '>', now()->subDays(self::IN_PROGRESS_DAYS));
+    }
+
+    /** Left the shop, and nobody has marked it as delivered yet. */
+    public function isOnItsWay(): bool
+    {
+        return $this->isDelivery() && $this->order?->status === OrderStatus::Completed && $this->order->payment_status !== PaymentStatus::Refunded
+            && $this->delivered_at === null && $this->due_at?->gt(now()->subDays(self::IN_PROGRESS_DAYS));
     }
 
     /** @return array{string, string} what staff are told right after accepting, and the kind of message */

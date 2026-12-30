@@ -39,7 +39,7 @@ Agreed with the owner on 27 December 2026. Where this differs from the original 
 - **Pages:** `/{slug}/shops/{shop}/pos` is a Blade/Alpine page (`pos.js`), not Livewire, because it has to sell
   without a connection. `public/pos-sw.js` keeps the page and its files; the menu is kept in IndexedDB.
 - **First use needs a connection.** So do opening and closing a shift, refunds, paying an earlier order, and any
-  manager PIN. Offline service workers also need HTTPS on a live server (`localhost` is exempt).
+  manager's PIN. Without a connection the PIN is tried against each cashier's own check. Offline service workers also need HTTPS on a live server (`localhost` is exempt).
 - **A paid sale is saved in the browser before it is sent** and removed once the server confirms it. The server
   stores each `client_uuid` once, so resending is safe. Clearing the browser's data loses unsent sales.
 - **Prices** are calculated by `OrderPricer` (PHP) and `pricing.js` (the same rules). `PricingParityTest` compares
@@ -227,7 +227,7 @@ Phases: 1. API (done). 2. The app without screens: prices, storage, sending, pri
 - **One landscape layout.** A phone on its side gets the same screens with smaller buttons, because it has the width of a tablet but only half the height. Android 16 and newer ignore this on tablets unless the app asks for the old behaviour, which it does. That stops working once the app targets Android 17 (API 37), so keep the target at 36 or add an upright layout first.
 - **Where the pictures and Fryline differ, Fryline's rules win.** "Reader: Discovering" became the till's connection, because there is no connected card reader. "Send" sends an Eat-In order to the kitchen unpaid, as "Pay later" does in the web till. "Call In" made room for "Orders".
 - **"Would you like to pay now" is not asked before every payment.** A paid order goes to the kitchen by itself, so it would only be an extra tap. The same question is asked before sending without payment, and before recording a card payment.
-- **The lock screen asks for the person and then the PIN**, because the server counts wrong PINs per person. The last person stays selected.
+- **The lock screen asked for the person and then the PIN** in version 1.0. From 1.1 the PIN is enough (Phase 31).
 - **Only a manager can sign out the device.** Otherwise a cashier could stop the till, and only a manager can start it again.
 - **A parked order is a basket, not a sale.** It stays on that device, also after a restart, and neither the kitchen nor the reports know about it. It may have a name. Picking one up parks the order on the screen, so nothing gets lost. Prices are the ones of the moment it is picked up, and dishes no longer on the menu are taken out with a message. Closing the shift says how many are left but does not stop.
 
@@ -476,3 +476,28 @@ How it works:
 - An account that a branch or an order uses can be turned off, not deleted.
 - In development a brand without any account still pays with the simulated card. Once it has an account, a branch without one takes no cards, as on the live server.
 - **The demo brand takes Stripe test keys, never live ones**, and everyone who logs in to it can change them (the owner's choice). Live keys are refused before Stripe is asked, and would not be used if they got in. Without any account the demo keeps its pretend card. Resetting the demo removes the accounts.
+
+## The till by PIN, refunds and order lists (Phase 31)
+
+Agreed with the owner on 30 December 2026. The app part is Fryline POS 1.1, in its own project. **The server must be live before a tablet gets 1.1.** POS 1.0 keeps working.
+
+| Area | Decision |
+|---|---|
+| Unlocking a till | Type the PIN only. The system finds out who it is |
+| Unique PINs | Two people of the same branch cannot have the same PIN. A Super Admin belongs to every branch |
+| Refunds and cancelling | Cashiers may do both, without a manager. The person types their own PIN each time, and that name is recorded |
+| What can be refunded | Dishes and quantities, as before. Delivery fee and tip only go back with a full refund. Money paid by card online goes back to that card |
+| New online orders | Sound and a banner on every screen of the till app, no popup |
+| Online Orders page | New ones with a countdown, in progress, and finished today. Staff follow an order to the end. No drivers or couriers on the till |
+| Time to accept | "Time to accept an order" under Online ordering of each branch, for its Shop Admin and the Super Admin. After it the order is rejected by itself |
+| Orders Overview | A table with filters and pages, for everyone with a PIN: all orders of the branch, from any day |
+| Left out | Editing tips, reopening an order, and columns without data: receipt number, location, gift cards, subscriptions |
+| Web till | Gets the PIN and refund rules, not the new pages |
+
+How it works:
+
+- **`users.pin_lookup` finds a person by PIN**: a code made from the PIN, the brand and the server's own key. It says nothing without `APP_KEY`. After a change of that key every PIN has to be set again.
+- **PINs from before have no code yet.** The first time one is typed, everyone in the brand who has it gets the code. If two people at a shop turn out to share one, neither can use it alone until one is changed.
+- **Wrong PINs are counted for the device**: five in a row stop it for a minute, and for 15 minutes from the third time in an hour. A browser that is not one of the shop's tills counts for its login, so making up a device does not help.
+- **The refund's name is on the receipt, the X and Z report and the website's Orders page.**
+- `online_orders.placed_with` says website or app. Orders from before do not know.

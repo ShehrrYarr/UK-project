@@ -153,10 +153,10 @@ class StoreCheckout
      * @param  array<string, mixed>  $data  validated with rules()
      * @param  ?string  $replaces  this visitor's previous checkout, which is dropped if it was never paid
      */
-    public function place(Shop $shop, array $data, ?Customer $customer, ?string $replaces): OnlineOrder
+    public function place(Shop $shop, array $data, ?Customer $customer, ?string $replaces, string $with = OnlineOrder::WITH_WEBSITE): OnlineOrder
     {
         $delivery = $data['service'] === 'delivery';
-        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $data['postcode']) : null, $customer, $replaces);
+        $online = $this->orders->create($shop, $data, $delivery ? $this->quote($shop, $data['postcode']) : null, $customer, $replaces, $with);
         if ($customer && $delivery) {
             $customer->addresses()->updateOrCreate(['address_line1' => $online->address_line1, 'postcode' => $online->postcode],
                 ['address_line2' => $online->address_line2, 'town' => $online->town, 'delivery_notes' => $online->delivery_notes])->touch();

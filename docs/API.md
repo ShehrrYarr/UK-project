@@ -52,20 +52,49 @@ An app that keeps asking for the orders every 3 or 10 seconds still works, but c
 | Request | Body | Answer |
 |---|---|---|
 | `GET /pos/bundle` | `?menu_hash=` of the menu the app has | Everything needed to sell offline: `menu`, `menu_hash`, `receipt`, `staff`, `till` with its open `shift` and `last_number`, `today`, `timezone`, `shop`, `brand`, `online_orders`, `reject_reasons`, `pulse`. `menu` is `null` when unchanged; `till` is `null` when it was deactivated |
-| `POST /pos/pin` | `user_id`, `pin` | The person. Five wrong tries lock that person for five minutes |
+| `POST /pos/pin` | `pin` | The person: `id`, `name`, `role`. `409 pin_shared` when two people have it. Five wrong tries in a row, refunds and cancelling included, stop this device's PINs for a minute, and for 15 from the third time in an hour. POS 1.0 also sends `user_id` |
 | `POST /pos/shifts` | `till_id`, `cashier_id`, `opening_cash` | `id`, `opened` |
-| `GET /pos/shifts/{id}` | | X report, or Z report once closed |
+| `GET /pos/shifts/{id}` | | X report, or Z report once closed. `refunds` lists each one: `order_no`, `time`, `method`, `amount`, `reason`, `by` |
 | `POST /pos/shifts/{id}/cash` | `cashier_id`, `type` (`in`, `out`), `amount`, `reason` | The report |
 | `POST /pos/shifts/{id}/close` | `cashier_id`, `actual_cash`, `notes` | The Z report |
 | `GET /pos/orders` | `?q=` part of an order number | Up to 50 receipts: today's and every unpaid one, or the search result from any day |
 | `POST /pos/orders` | See below | The receipt. `201` when stored now, `200` when this `uuid` was already stored |
 | `POST /pos/orders/{id}/pay` | `shift_id`, `cashier_id`, `payments` | The receipt |
-| `POST /pos/orders/{id}/refund` | `shift_id`, `cashier_id`, `manager_id`, `pin`, `items` (`id`, `quantity`), `method`, `reason`, `prepared` | The receipt |
-| `POST /pos/orders/{id}/cancel` | `cashier_id`, `manager_id`, `pin`, `reason`, `prepared` | The receipt |
+| `GET /pos/orders/overview` | Filters, see below | All orders of the shop, in pages |
+| `POST /pos/orders/{id}/refund` | `shift_id`, `pin`, `items` (`id`, `quantity`), `method`, `reason`, `prepared` | The receipt. The PIN says who refunds; `refunds[].by` has the name. With `manager_id` and `cashier_id` (POS 1.0) it is that manager's PIN |
+| `POST /pos/orders/{id}/cancel` | `pin`, `reason`, `prepared` | The receipt, with `cancel_reason`. `manager_id` and `cashier_id` as above |
 | `GET /pos/online-orders` | | Orders that need an answer, and automatic ones nobody has seen. Ask when `pulse` changed, see below |
+| `GET /pos/online-orders/board` | | The page of online orders, see below |
+| `POST /pos/online-orders/{id}/move` | `cashier_id`, `to` (`ready`, `collected`, `out`, `delivered`) | The order as in `active`. `409 not_possible` when another screen was faster |
 | `POST /pos/online-orders/{id}/accept` | `cashier_id`, `minutes` (5 to 240) | `message`, `type` |
 | `POST /pos/online-orders/{id}/reject` | `cashier_id`, `reason` | `message`, `type` |
 | `POST /pos/online-orders/{id}/seen` | | Stops an automatically accepted order ringing on every screen |
+
+### All orders
+
+`GET /pos/orders/overview` takes these filters. All are optional, and an empty one means "any".
+
+| Filter | Values |
+|---|---|
+| `page`, `per_page` | `per_page` is 10, 20 or 50. A page after the last one gives the last one |
+| `sort` | `desc` (newest first) or `asc` |
+| `q` | Part of an order number |
+| `from`, `to` | `YYYY-MM-DD`, both days included |
+| `payment` | `unpaid` (without cancelled orders), `paid`, `partially_refunded`, `refunded` |
+| `source` | `till`, `website`, `app`, `kiosk` |
+| `service` | `eat_in`, `takeaway`, `pickup`, `delivery` |
+| `staff` | Who sold or accepted it |
+| `method` | `cash`, `card`, `online`, `kiosk` |
+| `status` | `waiting`, `new`, `preparing`, `ready`, `out`, `done`, `cancelled` |
+
+The answer has `page`, `pages`, `total`, `unpaid` (all unpaid orders, whatever the filters) and `orders`: `id`, `order_no`, `date`, `time`, `source`, `service`, `status`, `staff`, `payment_status`, `methods`, `total`, `refunded`, `tip` and `receipt`. Online orders from before this existed have the source `online`, and neither the filter `website` nor `app` finds them. A delivery nobody marks as delivered is `out` for three days and then `done`.
+
+### Online orders on the till
+
+`GET /pos/online-orders/board` has everything that was answered. New orders are in `GET /pos/online-orders`, where `seconds_left` of `seconds_total` is for a countdown. An automatically accepted order is in both until someone has seen or moved it.
+
+- `active` and `finished` (today's, at most 50): the fields of `GET /pos/online-orders` and `stage` (`accepted`, `preparing`, `ready`, `out`, `done`, `cancelled`, `rejected`, `expired`), `placed`, `late`, `reason`, `receipt` (`null` when it never became an order) and `steps`: the buttons to show. An order with a courier has none after `ready`, because the courier's messages do the rest.
+- `auto_accept`, and `paused_until` as a time such as `18:30`, or `null`.
 
 ### A sale
 
@@ -268,6 +297,8 @@ Refusals have a `message` to show to staff and usually a `reason` to act on. Wro
 | 409 | `menu_changed` | Load the bundle and show the new total |
 | 409 | `closed`, `already_sent` | Kiosk: send the customer to the counter, or start a new order |
 | 409 | `shift_closed`, `shift_open` | Load the bundle again |
+| 409 | `pin_shared` | Two people at this shop have this PIN. Head office sets a new one |
+| 409 | `not_possible` | Load the board again |
 | 422 | `out_of_stock`, `payment_mismatch`, `payment_required`, `unavailable`, `pin_wrong`, `rejected` | Show the message |
 | 429 | `pin_locked`, or none | Wait. A device may send 300 requests a minute |
 | 5xx, or no answer | | Treat as offline |

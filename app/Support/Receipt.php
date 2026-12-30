@@ -23,7 +23,7 @@ final class Receipt
     /** @return array<string, mixed> money in pence */
     public static function for(Order $order): array
     {
-        $order->loadMissing(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online']);
+        $order->loadMissing(['items', 'fees', 'payments', 'refunds.creator', 'creator', 'shop', 'tenant', 'online']);
         $pence = fn (?string $amount) => Decimal::toPence($amount ?? '0');
         $children = $order->items->whereNotNull('parent_id')->groupBy('parent_id');
         $refunded = RefundService::refundedQuantities($order);
@@ -65,7 +65,8 @@ final class Receipt
             'payments' => $order->payments->map(fn ($payment) => ['method' => $payment->method->value, 'amount' => $pence($payment->amount),
                 'tendered' => $payment->tendered === null ? null : $pence($payment->tendered), 'change' => $pence($payment->change_given)])->all(),
             'refunds' => $order->refunds->map(fn ($refund) => ['method' => $refund->method->value, 'amount' => $pence($refund->amount),
-                'time' => local_time($refund->created_at), 'reason' => $refund->reason])->all(),
+                'time' => local_time($refund->created_at), 'reason' => $refund->reason, 'by' => $refund->creator?->name])->all(),
+            'cancel_reason' => $order->cancel_reason,
         ];
     }
 

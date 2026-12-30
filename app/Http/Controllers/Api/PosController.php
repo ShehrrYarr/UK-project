@@ -6,7 +6,9 @@ use App\Http\Controllers\PosController as WebPosController;
 use App\Models\OnlineOrder;
 use App\Models\Till;
 use App\Services\MenuCatalog;
+use App\Services\OnlineOrderBoard;
 use App\Services\OnlineOrderService;
+use App\Services\OrderOverview;
 use App\Support\OnlineOrderAlerts;
 use App\Support\ShopPulse;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +40,26 @@ class PosController extends WebPosController
             'reject_reasons' => OnlineOrder::REJECT_REASONS,
             'pulse' => ShopPulse::url($this->shop->id),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    /** All orders of the shop, with filters and pages. */
+    public function overview(Request $request, OrderOverview $overview): JsonResponse
+    {
+        return response()->json($overview->page($request->validate(OrderOverview::rules())));
+    }
+
+    /** The page of online orders. onlineOrders() below is only what rings. */
+    public function board(OnlineOrderBoard $board): JsonResponse
+    {
+        return response()->json($board->show($this->shop));
+    }
+
+    public function moveOnline(Request $request, OnlineOrderBoard $board, int $online): JsonResponse
+    {
+        $data = $request->validate(['cashier_id' => 'required|integer', 'to' => 'required|in:ready,collected,out,delivered']);
+        $this->cashier($data['cashier_id']);
+
+        return response()->json($board->describe($board->move($online, $data['to'])));
     }
 
     public function onlineOrders(): JsonResponse

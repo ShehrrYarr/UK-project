@@ -33,7 +33,7 @@
       ${row('Net', money(r.net))}${row('VAT', money(r.vat))}${row('TOTAL', money(r.total), 'b big')}${line}
       <table><tr><th>VAT rate</th><th>Net</th><th>VAT</th><th>Gross</th></tr>${r.vat_lines.map((v) => `<tr><td>${rate(v.rate)}</td><td>${money(v.net)}</td><td>${money(v.vat)}</td><td>${money(v.gross)}</td></tr>`).join('')}</table>${line}
       ${r.payments.map((p) => (p.method === 'cash' ? row('Cash', money(p.tendered ?? p.amount)) + (p.change ? row('Change', money(p.change)) : '') : row(p.method === 'online' ? 'Paid online' : 'Card', money(p.amount)))).join('')}
-      ${r.refunds.map((f) => row(`Refund (${f.method}) ${f.time}`, money(-f.amount))).join('')}
+      ${r.refunds.map((f) => row(`Refund (${f.method}) ${f.time}`, money(-f.amount)) + (f.by ? `<div class="sub">by ${esc(f.by)}</div>` : '')).join('')}
       ${status ? `<div class="c b big">${status}</div>` : ''}${r.footer ? `${line}<div class="c">${esc(r.footer)}</div>` : ''}`;
   }
 
@@ -54,6 +54,7 @@
       ${row('Opening cash', p(s.opening_cash))}${row('Cash paid in', p(s.paid_in))}${row('Cash paid out', p(s.paid_out))}${row('Expected in drawer', p(s.expected_cash), 'b')}
       ${s.actual_cash !== null ? row('Counted', p(s.actual_cash), 'b') + row('Difference', p(s.difference), 'b') : ''}
       ${(s.tips || []).length ? line + '<b>Driver tips paid online</b>' + s.tips.map((t) => row(`${t.name} (${t.orders})`, p(t.total))).join('') + '<div>For the whole shop. Not in sales or the drawer.</div>' : ''}
+      ${(s.refunds || []).length ? line + '<b>Refunds made</b>' + s.refunds.map((f) => row(`${f.order_no} (${f.method}) ${f.time}`, p(f.amount)) + `<div class="sub">${esc(f.by ?? 'Unknown')}: ${esc(f.reason)}</div>`).join('') : ''}
       ${s.unpaid_orders ? line + row(`Unpaid orders (${s.unpaid_orders})`, p(s.unpaid_total)) : ''}
       ${s.cashiers.length ? line + s.cashiers.map((c) => row(`${c.name ?? 'Unknown'} (${c.orders})`, p(c.total))).join('') : ''}${s.notes ? `${line}<div>${esc(s.notes)}</div>` : ''}`;
   }

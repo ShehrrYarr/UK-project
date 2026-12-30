@@ -2,10 +2,11 @@
 
 use App\Enums\UserRole;
 use App\Livewire\Concerns\{InteractsWithUi, WithTable};
-use App\Models\{Shop, User};
+use App\Models\{Shop, Tenant, User};
+use App\Services\StaffPin;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\{Auth, DB};
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\{Rule, ValidationException};
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\{Title, Url};
 use Livewire\Volt\Component;
@@ -84,7 +85,13 @@ new #[Title('Staff')] class extends Component
             return;
         }
 
-        DB::transaction(function () use ($user, $role) {
+        DB::transaction(function () use ($user, $role, $context) {
+            $shops = $role->isShopLevel() ? array_map(intval(...), $this->form['shops']) : [];
+            // One at a time, so two people saved at once cannot get the same PIN.
+            Tenant::lockForUpdate()->findOrFail($context->tenantId());
+            if ($this->form['is_active'] && app(StaffPin::class)->isTaken($user, $role, $shops, $this->form['pin'] ?: null, $context->tenantId())) {
+                throw ValidationException::withMessages(['form.pin' => 'Someone at this branch already has this PIN. Choose another one.']);
+            }
             $user->fill(['name' => $this->form['name'], 'email' => $this->form['email'], 'is_active' => $this->form['is_active']]);
             $user->role = $role;
             if ($this->form['password'] !== '') {
@@ -94,8 +101,7 @@ new #[Title('Staff')] class extends Component
                 $user->setPin($this->form['pin']);
             }
             $user->save();
-            $shops = $role->isShopLevel() ? $this->form['shops'] : [];
-            $user->shops()->sync(array_fill_keys(array_map(intval(...), $shops), ['tenant_id' => $user->tenant_id]));
+            $user->shops()->sync(array_fill_keys($shops, ['tenant_id' => $user->tenant_id]));
         });
 
         $this->closeModal('staff');
@@ -142,7 +148,7 @@ new #[Title('Staff')] class extends Component
             <x-ui.input col="col-md-6 mb-4" label="Email" model="form.email" type="email" required />
             <x-ui.select col="col-md-6 mb-4" label="Role" model="form.role" :options="$roles" live required />
             <x-ui.input col="col-md-6 mb-4" label="Till PIN" model="form.pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"
-                :hint="$editing ? 'Leave empty to keep the current PIN.' : '4 to 6 digits. Needed by cashiers and Shop Admins.'" />
+                :hint="$editing ? 'Leave empty to keep the current PIN.' : '4 to 6 digits, different for everyone at a branch. Needed by cashiers and Shop Admins.'" />
             @if ($form['role'] !== 'super_admin')
                 <x-ui.choices col="col-12 mb-4" label="Shops" model="form.shops" :options="$shopOptions" multiple required />
             @endif

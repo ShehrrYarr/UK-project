@@ -37,16 +37,11 @@
         </div>
     </div></div></div>
 
-    <div class="row justify-content-center" x-cloak x-show="screen === 'locked'" x-on:keydown.window="if (screen === 'locked' && lock.user) { if (/^\d$/.test($event.key)) press($event.key); else if ($event.key === 'Backspace') press('back'); else if ($event.key === 'Enter') { $event.preventDefault(); unlock(); } }"><div class="col-md-8 col-xl-5"><div class="card">
-        <div class="card-header"><h5 class="card-title mb-0" x-text="lock.user ? lock.user.name : 'Who is on the till?'"></h5></div>
+    <div class="row justify-content-center" x-cloak x-show="screen === 'locked'" x-on:keydown.window="if (screen === 'locked') { if (/^\d$/.test($event.key)) press($event.key); else if ($event.key === 'Backspace') press('back'); else if ($event.key === 'Enter') { $event.preventDefault(); unlock(); } }"><div class="col-md-8 col-xl-5"><div class="card">
+        <div class="card-header"><h5 class="card-title mb-0">Enter your PIN</h5></div>
         <div class="card-body">
-            <div class="row g-2" x-show="! lock.user">
-                <template x-for="person in bundle?.staff || []" x-bind:key="person.id">
-                    <div class="col-6"><button type="button" class="btn btn-lg btn-light w-100" x-on:click="lock.user = person; lock.pin = ''; lock.error = ''; $el.blur()"><span x-text="person.name"></span></button></div>
-                </template>
-                <p class="text-muted mb-0" x-show="! bundle?.staff.length">Nobody at this shop has a till PIN yet. Head office sets PINs on the Staff page.</p>
-            </div>
-            <div x-show="lock.user" class="text-center">
+            <p class="text-muted mb-0" x-show="! bundle?.staff.length">Nobody at this shop has a till PIN yet. Head office sets PINs on the Staff page.</p>
+            <div x-show="bundle?.staff.length" class="text-center">
                 <div class="fs-1 mb-2" style="min-height: 48px; letter-spacing: 8px" x-text="'•'.repeat(lock.pin.length)" aria-label="PIN"></div>
                 <p class="text-danger" role="alert" x-show="lock.error" x-text="lock.error"></p>
                 <div class="row g-2 mx-auto" style="max-width: 300px">
@@ -55,7 +50,6 @@
                     <div class="col-4"><button type="button" class="btn btn-lg btn-light w-100 py-3" x-on:click="press('0'); $el.blur()">0</button></div>
                     <div class="col-4"><button type="button" class="btn btn-lg btn-primary w-100 py-3" aria-label="Unlock" x-bind:disabled="lock.pin.length < 4 || busy" x-on:click="unlock()"><i class="ri-check-line"></i></button></div>
                 </div>
-                <button type="button" class="btn btn-link mt-3" x-on:click="lock.user = null; lock.pin = ''">Choose someone else</button>
             </div>
         </div>
     </div></div></div>
@@ -271,8 +265,8 @@
             </div></template>
             <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="was-prepared" x-model="refund.prepared"><label class="form-check-label" for="was-prepared">The food was already made (counts as wastage)</label></div>
             <input class="form-control mb-3" maxlength="200" placeholder="Reason" aria-label="Reason" x-model="refund.reason">
-            <div class="row g-2"><div class="col-7"><select class="form-select" aria-label="Approved by" x-model.number="refund.manager_id"><template x-for="person in managers" x-bind:key="person.id"><option x-bind:value="person.id" x-bind:selected="person.id === refund.manager_id" x-text="person.name"></option></template></select></div>
-                <div class="col-5"><input type="password" class="form-control" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Manager PIN" aria-label="Manager PIN" x-model="refund.pin"></div></div>
+            <input type="password" class="form-control" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Your PIN" aria-label="Your PIN" x-model="refund.pin">
+            <div class="form-text">Your name is saved with it.</div>
         </div></template>
         <x-slot:footer>
             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Back</button>

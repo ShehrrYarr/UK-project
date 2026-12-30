@@ -107,6 +107,10 @@ class ShiftService
             'vat_lines' => $this->reports->vatFor($orders()->select('orders.id'))->map(fn ($row) => (array) $row)->all(),
             'cash_sales' => $two($payments['cash'] ?? 0), 'card_sales' => $two($payments['card'] ?? 0),
             'cash_refunds' => $two($refunds['cash'] ?? 0), 'card_refunds' => $two($refunds['card'] ?? 0), 'online_refunds' => $two($refunds['online'] ?? 0), 'kiosk_refunds' => $two($refunds['kiosk'] ?? 0),
+            'refunds' => Refund::with(['order', 'creator'])->where('shift_id', $shift->id)->orderBy('id')->get()->map(fn (Refund $refund) => [
+                'order_no' => $refund->order->order_no, 'time' => local_time($refund->created_at, 'd/m H:i'), 'method' => $refund->method->value,
+                'amount' => $two($refund->amount), 'reason' => $refund->reason, 'by' => $refund->creator?->name,
+            ])->all(),
             // Not part of sales or the drawer. Online orders have no till, so these are for the whole shop.
             'tips' => $this->reports->tips([$shift->opened_at, $shift->closed_at ?? now()], $shift->shop_id)->map(fn ($row) => (array) $row)->all(),
             'opening_cash' => $shift->opening_cash, 'paid_in' => $two($cash['in'] ?? 0), 'paid_out' => $two($cash['out'] ?? 0),

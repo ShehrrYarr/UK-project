@@ -52,6 +52,8 @@ final class OnlineOrderAlerts
             'minutes' => $online->minutes,
             // Seconds, because the screen's own clock may be wrong.
             'seconds_left' => $online->state === OnlineOrderState::Placed ? (int) now()->diffInSeconds($online->accept_by) : null,
+            // The whole time the shop has, for a countdown bar.
+            'seconds_total' => $online->order || $online->accept_by === null ? null : (int) $online->placed_at->diffInSeconds($online->accept_by),
             'number' => $online->order?->order_no,
             'due' => $online->order ? local_time($online->due_at, 'H:i') : null,
         ];

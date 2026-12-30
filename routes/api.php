@@ -30,11 +30,14 @@ Route::prefix('pos')->group(function () {
         Route::post('shifts/{shift}/cash', 'moveCash');
         Route::post('shifts/{shift}/close', 'closeShift');
         Route::get('orders', 'orders');
+        Route::get('orders/overview', 'overview');
         Route::post('orders', 'placeOrder');
         Route::post('orders/{order}/pay', 'payOrder');
         Route::post('orders/{order}/refund', 'refundOrder');
         Route::post('orders/{order}/cancel', 'cancelOrder');
         Route::get('online-orders', 'onlineOrders');
+        Route::get('online-orders/board', 'board');
+        Route::post('online-orders/{online}/move', 'moveOnline');
         Route::post('online-orders/{online}/accept', 'acceptOnline');
         Route::post('online-orders/{online}/reject', 'rejectOnline');
         Route::post('online-orders/{online}/seen', 'seenOnline');

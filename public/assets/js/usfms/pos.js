@@ -85,7 +85,7 @@
       syncing: false,
       pick: null,
       pay: null,
-      lock: { user: null, pin: '', error: '', tries: 0, until: 0 },
+      lock: { pin: '', error: '', tries: 0, until: 0 },
       shiftForm: { cash: '', type: 'out', amount: '', reason: '', notes: '' },
       report: null,
       orders: [],
@@ -221,7 +221,6 @@
         if (!this.operator) return 'locked';
         return this.shift ? 'sell' : 'closed';
       },
-      get managers() { return this.bundle?.staff.filter((s) => s.manager) || []; },
       async act(action) {
         if (this.busy) return null;
         this.busy = true;
@@ -232,7 +231,7 @@
       },
       lockTill() {
         this.operator = null;
-        this.lock = { ...this.lock, user: null, pin: '', error: '' };
+        this.lock = { ...this.lock, pin: '', error: '' };
         sessionStorage.removeItem('usfms-pos:operator');
         sessionStorage.setItem('usfms-pos:locked', '1');
       },
@@ -242,27 +241,25 @@
         else if (this.lock.pin.length < 6) this.lock.pin += key;
       },
       async unlock() {
-        const { user, pin } = this.lock;
-        if (!user || pin.length < 4 || this.busy) return;
+        const { pin } = this.lock;
+        if (pin.length < 4 || this.busy) return;
         this.busy = true;
         try {
-          let ok = false;
+          let user = null;
           try {
-            await this.api('POST', '/pin', { user_id: user.id, pin });
-            ok = true;
+            user = await this.api('POST', '/pin', { pin, device_id: this.device });
           } catch (error) {
             if (!error.network && error.status !== 401) throw error;
-            if (!user.pin) throw { message: 'A manager\'s PIN needs a connection. Ask a cashier to unlock the till.' };
             if (Date.now() < this.lock.until) throw { message: 'Too many wrong PINs. Wait a minute.' };
-            ok = await pinMatches(pin, user.pin, user.iterations);
-            this.lock.tries = ok ? 0 : this.lock.tries + 1;
+            // Only cashiers can be checked without a connection.
+            for (const person of this.bundle.staff.filter((s) => s.pin)) if (!user && await pinMatches(pin, person.pin, person.iterations)) user = person;
+            this.lock.tries = user ? 0 : this.lock.tries + 1;
             if (this.lock.tries >= 5) { this.lock.until = Date.now() + 60000; this.lock.tries = 0; }
-            if (!ok) throw { message: 'Wrong PIN.' };
+            if (!user) throw { message: 'Wrong PIN. A manager\'s PIN needs a connection.' };
           }
           this.operator = { id: user.id, name: user.name, role: user.role };
           sessionStorage.setItem('usfms-pos:operator', user.id);
           sessionStorage.removeItem('usfms-pos:locked');
-          this.lock.user = null;
         } catch (error) { this.lock.error = error.message; }
         this.lock.pin = '';
         this.busy = false;
@@ -499,16 +496,16 @@
       startRefund(order) {
         const cancelling = order.payment_status === 'unpaid';
         this.refund = {
-          order, cancelling, reason: '', manager_id: this.managers[0]?.id || '', pin: '', method: order.payments[0]?.method || 'cash',
+          order, cancelling, reason: '', pin: '', method: order.payments[0]?.method || 'cash',
           prepared: ['ready', 'completed'].includes(order.status), items: order.lines.map((l) => ({ id: l.id, name: l.name, left: l.quantity - l.refunded, quantity: l.quantity - l.refunded })),
         };
         close('orders');
         open('refund');
       },
       sendRefund() {
-        const { order, cancelling, reason, manager_id, pin, method, prepared, items } = this.refund;
-        if (!reason.trim() || !pin) return toast('Enter a reason and a manager\'s PIN.', 'error');
-        const body = { cashier_id: this.operator.id, manager_id, pin, reason: reason.trim(), prepared };
+        const { order, cancelling, reason, pin, method, prepared, items } = this.refund;
+        if (!reason.trim() || !pin) return toast('Enter a reason and your PIN.', 'error');
+        const body = { pin, device_id: this.device, reason: reason.trim(), prepared };
         return this.act(async () => {
           try {
             const receipt = cancelling

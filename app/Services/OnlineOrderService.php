@@ -114,8 +114,9 @@ class OnlineOrderService
      *
      * @param  array<string, mixed>  $data  validated with StoreCheckout::rules()
      * @param  ?string  $replaces  this visitor's previous checkout, which is dropped if it was never paid
+     * @param  string  $with  OnlineOrder::WITH_WEBSITE or WITH_APP
      */
-    public function create(Shop $shop, array $data, ?array $quote, ?Customer $customer = null, ?string $replaces = null): OnlineOrder
+    public function create(Shop $shop, array $data, ?array $quote, ?Customer $customer = null, ?string $replaces = null, string $with = OnlineOrder::WITH_WEBSITE): OnlineOrder
     {
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         if ($existing = $this->repeated($shop, $data['uuid'], $hash)) {
@@ -136,7 +137,7 @@ class OnlineOrderService
         }
 
         try {
-            $online = DB::transaction(fn () => $this->store($shop, $data, $quote, $customer, $isCard, $gateway, $hash), attempts: 3);
+            $online = DB::transaction(fn () => $this->store($shop, $data, $quote, $customer, $isCard, $gateway, $hash, $with), attempts: 3);
         } catch (UniqueConstraintViolationException $e) {
             return $this->repeated($shop, $data['uuid'], $hash) ?? throw $e;
         }
@@ -159,7 +160,7 @@ class OnlineOrderService
     }
 
     /** Prices a checkout and stores it, together with the promo code and points it uses. */
-    private function store(Shop $shop, array $data, ?array $quote, ?Customer $customer, bool $isCard, ?PaymentGateway $gateway, string $hash): OnlineOrder
+    private function store(Shop $shop, array $data, ?array $quote, ?Customer $customer, bool $isCard, ?PaymentGateway $gateway, string $hash, string $with): OnlineOrder
     {
         [$priced, $promo, $points] = $this->priceCheckout($shop, $data, $quote, $customer, lock: true);
         if ($priced['total'] !== $data['total']) {
@@ -172,7 +173,7 @@ class OnlineOrderService
         $online = OnlineOrder::create([
             'shop_id' => $shop->id, 'token' => Str::random(40), 'client_uuid' => $data['uuid'], 'request_hash' => $hash,
             'customer_id' => $customer?->id, 'promo_code_id' => $promo?->id, 'points_spent' => $points, 'points_rate' => $customer ? $this->loyalty->rules()?->perPound : null,
-            'state' => OnlineOrderState::AwaitingPayment, 'service' => $data['service'],
+            'state' => OnlineOrderState::AwaitingPayment, 'service' => $data['service'], 'placed_with' => $with,
             'customer_name' => $data['name'], 'customer_phone' => $data['phone'], 'customer_email' => $data['email'], 'notes' => $data['notes'] ?? null,
             'cart' => $data['items'], 'priced' => $priced, 'subtotal' => Decimal::fromPence($priced['subtotal']), 'discount_amount' => Decimal::fromPence($priced['discount']),
             'delivery_fee' => Decimal::fromPence($quote['fee'] ?? 0), 'total_amount' => Decimal::fromPence($priced['total']),

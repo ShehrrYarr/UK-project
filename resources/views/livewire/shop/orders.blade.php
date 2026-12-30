@@ -33,7 +33,7 @@ new #[Title('Orders')] class extends Component
         $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) ? $this->date : null;
 
         return [
-            'orders' => Order::with('creator')
+            'orders' => Order::with(['creator', 'refunds.creator'])
                 ->when(trim($this->search) !== '', fn ($q) => $q->where('order_no', 'like', $this->searchTerm()))
                 ->when($date, fn ($q) => $q->where('business_date', $date))
                 ->when(PaymentStatus::tryFrom($this->payment), fn ($q, $status) => $q->where('payment_status', $status))
@@ -78,7 +78,8 @@ new #[Title('Orders')] class extends Component
                     <x-ui.badge :color="['paid' => 'success', 'unpaid' => 'danger'][$order->payment_status->value] ?? 'warning'">{{ $payments[$order->payment_status->value] }}</x-ui.badge>
                     @if ($order->synced_at) <x-ui.badge>Offline sale</x-ui.badge> @endif
                     @if ($order->review_reason) <div class="text-warning fs-12 mt-1">{{ $order->review_reason }}</div> @endif
-                    @if ($order->cancel_reason) <div class="text-muted fs-12 mt-1">{{ $order->cancel_reason }}</div> @endif
+                    @foreach ($order->refunds as $refund) <div class="text-muted fs-12 mt-1">{{ money($refund->amount) }} refunded by {{ $refund->creator?->name ?? 'someone' }}, {{ local_time($refund->created_at) }}: {{ $refund->reason }}</div> @endforeach
+                    @if ($order->cancel_reason && $order->refunds->isEmpty()) <div class="text-muted fs-12 mt-1">{{ $order->cancel_reason }}</div> @endif
                 </td>
                 <td class="text-end">{{ money($order->vat_amount) }}</td>
                 <td class="text-end">{{ money($order->total_amount) }}</td>

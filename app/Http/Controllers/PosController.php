@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Enums\OnlineOrderState;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\UserRole;
 use App\Exceptions\PosException;
 use App\Models\OnlineOrder;
 use App\Models\Order;
@@ -31,6 +30,8 @@ use Illuminate\View\View;
 class PosController extends Controller
 {
     private const ORDERS_SHOWN = 50;
+
+    private const APPROVAL = ['cashier_id' => 'nullable|required_with:manager_id|integer', 'manager_id' => 'nullable|integer', 'pin' => 'required|digits_between:4,6', 'device_id' => 'required_without:manager_id|uuid'];
 
     protected Shop $shop;
 
@@ -68,10 +69,7 @@ class PosController extends Controller
     /** @return array<string, mixed> the menu, staff and tills, the same for the browser and the app */
     protected function sellingData(MenuCatalog $menus): array
     {
-        $staff = User::where('is_active', true)->whereNotNull('pin_code')
-            ->where(fn ($query) => $query->where('role', UserRole::SuperAdmin)
-                ->orWhere(fn ($query) => $query->whereIn('role', [UserRole::ShopAdmin, UserRole::Cashier])->whereHas('shops', fn ($q) => $q->whereKey($this->shop->id))))
-            ->orderBy('name')->get();
+        $staff = StaffPin::peopleAt($this->shop)->orderBy('name')->get();
         $catalog = $menus->current($this->shop);
         $today = now(tenant_timezone())->toDateString();
         $open = Shift::where('status', 'open')->get()->keyBy('till_id');
@@ -107,8 +105,9 @@ class PosController extends Controller
 
     public function pin(Request $request, StaffPin $pins): JsonResponse
     {
-        $data = $request->validate(['user_id' => 'required|integer', 'pin' => 'required|digits_between:4,6']);
-        $user = $pins->check($this->shop, $data['user_id'], $data['pin']);
+        // POS 1.0 sends who it is as well.
+        $data = $request->validate(['user_id' => 'nullable|integer', 'pin' => 'required|digits_between:4,6', 'device_id' => 'required_without:user_id|uuid']);
+        $user = isset($data['user_id']) ? $pins->check($this->shop, $data['user_id'], $data['pin']) : $pins->identify($this->shop, $data['pin'], $this->pinPlace($request));
 
         return response()->json(['id' => $user->id, 'name' => $user->name, 'role' => $user->role->value]);
     }
@@ -147,7 +146,7 @@ class PosController extends Controller
     public function orders(Request $request): JsonResponse
     {
         $search = addcslashes((string) $request->query('q', ''), '%_\\');
-        $find = fn () => Order::with(['items', 'fees', 'payments', 'refunds', 'creator', 'shop', 'tenant', 'online'])
+        $find = fn () => Order::with(['items', 'fees', 'payments', 'refunds.creator', 'creator', 'shop', 'tenant', 'online'])
             ->when($search !== '', fn ($query) => $query->where('order_no', 'like', "%{$search}%"))->latest('placed_at')->limit(self::ORDERS_SHOWN);
 
         // An unpaid order stays at the top until someone deals with it. Two searches, because one for "today or unpaid" reads every order the shop ever had.
@@ -213,26 +212,53 @@ class PosController extends Controller
     public function refundOrder(Request $request, int $order, RefundService $refunds, StaffPin $pins): JsonResponse
     {
         $data = $request->validate([
-            'shift_id' => 'required|integer', 'cashier_id' => 'required|integer', 'manager_id' => 'required|integer', 'pin' => 'required|digits_between:4,6',
+            'shift_id' => 'required|integer', ...self::APPROVAL,
             'items' => 'required|array|min:1', 'items.*.id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:0|max:999',
             'method' => 'required|in:cash,card', 'reason' => 'required|string|max:255', 'prepared' => 'required|boolean',
         ]);
-        $manager = $pins->check($this->shop, $data['manager_id'], $data['pin'], StaffPin::MANAGER_ROLES);
+        [$person, $approver] = $this->approval($request, $data, $pins);
         $order = Order::findOrFail($order);
         $refunds->refund($order, Shift::findOrFail($data['shift_id']), array_column($data['items'], 'quantity', 'id'),
-            $data['method'], $data['reason'], (bool) $data['prepared'], $this->cashier($data['cashier_id']), $manager);
+            $data['method'], $data['reason'], (bool) $data['prepared'], $person, $approver);
 
         return response()->json(Receipt::for($order->refresh()));
     }
 
     public function cancelOrder(Request $request, int $order, RefundService $refunds, StaffPin $pins): JsonResponse
     {
-        $data = $request->validate(['cashier_id' => 'required|integer', 'manager_id' => 'required|integer', 'pin' => 'required|digits_between:4,6',
-            'reason' => 'required|string|max:200', 'prepared' => 'required|boolean']);
-        $manager = $pins->check($this->shop, $data['manager_id'], $data['pin'], StaffPin::MANAGER_ROLES);
-        $order = $refunds->cancel(Order::findOrFail($order), "{$data['reason']} (approved by {$manager->name})", (bool) $data['prepared'], $this->cashier($data['cashier_id']));
+        $data = $request->validate([...self::APPROVAL, 'reason' => 'required|string|max:200', 'prepared' => 'required|boolean']);
+        [$person, $approver] = $this->approval($request, $data, $pins);
+        $by = ($person->is($approver) ? 'cancelled' : 'approved')." by {$approver->name}";
+        $order = $refunds->cancel(Order::findOrFail($order), mb_substr("{$data['reason']} ({$by})", 0, 240), (bool) $data['prepared'], $person);
 
         return response()->json(Receipt::for($order->refresh()));
+    }
+
+    /**
+     * Who refunds or cancels. Anyone at the till may, with their own PIN. POS 1.0 still names a cashier and the manager who approves.
+     *
+     * @param  array<string, mixed>  $data  validated with APPROVAL
+     * @return array{User, User} the person at the till, and whose PIN it was
+     */
+    private function approval(Request $request, array $data, StaffPin $pins): array
+    {
+        if (isset($data['manager_id'])) {
+            $manager = $pins->check($this->shop, $data['manager_id'], $data['pin'], StaffPin::MANAGER_ROLES);
+
+            return [$this->cashier($data['cashier_id']), $manager];
+        }
+        $person = $pins->identify($this->shop, $data['pin'], $this->pinPlace($request));
+
+        return [$person, $person];
+    }
+
+    /** What wrong PINs are counted for: this device. A browser could make up a device, so one without a till counts for its login. */
+    private function pinPlace(Request $request): string
+    {
+        $device = (string) $request->input('device_id');
+        $known = $request->attributes->has('device') || Till::where('device_id', $device)->exists();
+
+        return $known ? "device:{$device}" : 'login:'.Auth::guard('web')->id();
     }
 
     /** @return array<string, string> */

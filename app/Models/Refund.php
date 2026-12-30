@@ -32,4 +32,10 @@ class Refund extends ShopModel
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
+
+    /** Who made it. The name stays when the person leaves. */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
 }

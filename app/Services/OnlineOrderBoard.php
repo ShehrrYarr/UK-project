@@ -8,6 +8,7 @@ use App\Exceptions\PosException;
 use App\Models\OnlineOrder;
 use App\Models\Order;
 use App\Models\Shop;
+use App\Support\Decimal;
 use App\Support\OnlineOrderAlerts;
 use App\Support\Receipt;
 use Illuminate\Database\Eloquent\Collection;
@@ -71,6 +72,7 @@ class OnlineOrderBoard
             'late' => ! in_array($stage, ['done', 'cancelled', 'rejected', 'expired'], true) && $online->due_at->isPast(),
             'reason' => $online->state->isClosedWithoutOrder() ? $online->close_reason : $online->order?->cancel_reason,
             'steps' => $steps,
+            'tip' => Decimal::toPence($online->tip_amount ?? '0'),
             'receipt' => $online->order ? Receipt::for($online->order) : null,
         ];
     }

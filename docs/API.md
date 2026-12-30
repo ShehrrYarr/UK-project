@@ -93,7 +93,7 @@ The answer has `page`, `pages`, `total`, `unpaid` (all unpaid orders, whatever t
 
 `GET /pos/online-orders/board` has everything that was answered. New orders are in `GET /pos/online-orders`, where `seconds_left` of `seconds_total` is for a countdown. An automatically accepted order is in both until someone has seen or moved it.
 
-- `active` and `finished` (today's, at most 50): the fields of `GET /pos/online-orders` and `stage` (`accepted`, `preparing`, `ready`, `out`, `done`, `cancelled`, `rejected`, `expired`), `placed`, `late`, `reason`, `receipt` (`null` when it never became an order) and `steps`: the buttons to show. An order with a courier has none after `ready`, because the courier's messages do the rest.
+- `active` and `finished` (today's, at most 50): the fields of `GET /pos/online-orders` and `stage` (`accepted`, `preparing`, `ready`, `out`, `done`, `cancelled`, `rejected`, `expired`), `placed`, `late`, `reason`, `tip` (pence, not part of the receipt's total), `receipt` (`null` when it never became an order) and `steps`: the buttons to show. An order with a courier has none after `ready`, because the courier's messages do the rest.
 - `auto_accept`, and `paused_until` as a time such as `18:30`, or `null`.
 
 ### A sale

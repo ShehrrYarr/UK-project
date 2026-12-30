@@ -345,10 +345,11 @@ class PosOrdersTest extends TestCase
         $this->api('GET', '/pos/online-orders')->assertJsonPath('0.id', $pickup->id)->assertJsonPath('0.seconds_total', 300);
         $this->service()->reject($rejected, 'Too busy');
         $this->service()->accept($pickup, $this->cashier);
-        $delivery = $this->onWebsite(fn () => $this->acceptedDelivery());
+        $delivery = $this->onWebsite(fn () => $this->acceptedDelivery(tip: 150));
 
         $board = $this->api('GET', '/pos/online-orders/board')->assertOk()->json();
         $this->assertEqualsCanonicalizing([[$pickup->id, 'accepted', ['ready'], false], [$delivery->id, 'accepted', ['ready'], false]], array_map(fn ($row) => [$row['id'], $row['stage'], $row['steps'], $row['late']], $board['active']));
+        $this->assertEquals([$pickup->id => 0, $delivery->id => 150], array_column($board['active'], 'tip', 'id'));
         $this->assertSame([[$rejected->id, 'rejected', [], 'Too busy', null]], array_map(fn ($row) => [$row['id'], $row['stage'], $row['steps'], $row['reason'], $row['receipt']], $board['finished']));
 
         $move = fn (OnlineOrder $online, string $to) => $this->api('POST', "/pos/online-orders/{$online->id}/move", ['cashier_id' => $this->cashier->id, 'to' => $to]);

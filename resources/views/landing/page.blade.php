@@ -7,6 +7,7 @@
         'cashier' => ['Cashier', 'Priya Patel runs the till at the Camden shop: sales, receipts, shifts and online orders.', 'Open as cashier'],
         'kitchen' => ['Kitchen', 'Kofi Mensah sees every Camden order on one screen, with the time it has been waiting.', 'Open as kitchen'],
         'driver' => ['Driver', 'Leo Grant has a phone page with addresses, a map link and a delivered button.', 'Open as driver'],
+        'staff' => ['Staff', 'Sam Reid cleans at the Camden shop. Clocking in, shifts and tasks are in the attendance app.', 'Open as staff'],
         'manager' => ['Shop Admin, Camden', 'Aisha Khan manages the menu, recipes, stock and staff, and can open the till and kitchen too.', 'Open as Shop Admin'],
         'owner' => ['Super Admin', 'Olivia Owner runs both shops from head office: buying, VAT, reports and the website.', 'Open as Super Admin'],
         'manager-manchester' => ['Shop Admin, Manchester', 'Tom Hughes manages the second shop, which has its own menu, prices and stock.', 'Open as Shop Admin'],

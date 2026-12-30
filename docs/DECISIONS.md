@@ -527,3 +527,19 @@ Agreed with the owner on 31 December 2026. The app is its own project; [TEAM-API
 | Website | Managers can do the same there, and print the QR code |
 | Phones | Android only |
 | Look and name | In the style of Connecteam, without its logo, name or pictures, in Fryline blue. "Fryline Attendance" until the brand's address is entered; then the brand's name and logo inside the app. The name under the icon cannot change after installing |
+
+How it was built, where the owner left it open:
+
+| Area | Choice |
+|---|---|
+| Where the rules are | `app/Services/Team`. The app (`Api/TeamController`, `Api/TeamManageController`) and the website (`livewire/shop/team`) both use them |
+| Location | Only the distance to the branch is stored, not the position. At most 100 metres of the phone's own inaccuracy are allowed for. A branch without a position gives no flags, and its managers see a warning |
+| Position of a branch | From the postcode until a manager sets it at the shop. 150 metres around it are fine; can be changed from 50 to 1000 |
+| Late | More than 5 minutes after the start (0 to 60 per branch). Coming back after a pause in the same shift is neither late nor early |
+| Without a plan | Clocking in without a planned shift is possible and shows as "Not planned" |
+| Reminder | In the app 30 minutes after the planned end, or after 10 hours |
+| Approved hours | Cannot be changed until a manager opens the week again |
+| Second phone of a Shop Admin | They may sign in on it, but clocking in there is flagged |
+| Demo | No binding to one phone and no flags for shared phones, because visitors share the logins |
+| Task photos | Private: only people of that branch can open them. The server cannot make them smaller, so the app does, and more than 3 MB is refused |
+| Scheduled | `team:tend` every five minutes, `team:tend --tidy` every night (photos after 90 days, notices after 60) |

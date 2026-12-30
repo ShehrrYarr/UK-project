@@ -52,7 +52,7 @@ class TeamApiTest extends TestCase
         $this->shop = $this->makeShop('CAM', ['latitude' => 51.5390, 'longitude' => -0.1426]);
         $this->other = $this->makeShop('MAN', ['latitude' => 53.4794, 'longitude' => -2.2453]);
         $this->owner = $this->makeUser(UserRole::SuperAdmin);
-        $this->manager = $this->makeUser(UserRole::ShopAdmin, $this->shop);
+        $this->manager = $this->makeUser(UserRole::ShopAdmin, $this->shop, ['name' => 'Aisha Khan']); // lists are sorted by name
         $this->priya = $this->makeUser(UserRole::Staff, $this->shop, ['name' => 'Priya Patel']);
     }
 

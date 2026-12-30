@@ -24,6 +24,6 @@ class DatabaseSeeder extends Seeder
             ]);
         });
 
-        $this->call([DemoSeeder::class, DemoStorefrontSeeder::class, DemoOrdersSeeder::class]);
+        $this->call([DemoSeeder::class, DemoStorefrontSeeder::class, DemoOrdersSeeder::class, DemoTeamSeeder::class]);
     }
 }

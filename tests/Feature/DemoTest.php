@@ -6,15 +6,18 @@ use App\Enums\PurchaseStatus;
 use App\Enums\TransferStatus;
 use App\Enums\UserRole;
 use App\Mail\OrderUpdate;
+use App\Models\Attendance;
 use App\Models\Customer;
 use App\Models\Ingredient;
 use App\Models\Integration;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PlannedShift;
 use App\Models\PurchaseItem;
 use App\Models\Shop;
 use App\Models\ShopStock;
+use App\Models\StaffTask;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\Storefront;
@@ -60,7 +63,7 @@ class DemoTest extends TestCase
             ['name' => 'Olivia Owner', 'email' => DemoLogins::ALL['owner']['email'], 'password' => DemoLogins::PASSWORD]);
         $this->context()->runAs($tenant, function () {
             $shop = Shop::create(['name' => 'Camden', 'code' => 'CAM']);
-            foreach (['manager' => UserRole::ShopAdmin, 'cashier' => UserRole::Cashier, 'kitchen' => UserRole::Kitchen, 'driver' => UserRole::Driver] as $role => $as) {
+            foreach (['manager' => UserRole::ShopAdmin, 'cashier' => UserRole::Cashier, 'kitchen' => UserRole::Kitchen, 'driver' => UserRole::Driver, 'staff' => UserRole::Staff] as $role => $as) {
                 $user = new User(['name' => ucfirst($role), 'email' => DemoLogins::ALL[$role]['email'], 'password' => DemoLogins::PASSWORD, 'is_active' => true]);
                 $user->role = $as;
                 $user->save();
@@ -101,7 +104,7 @@ class DemoTest extends TestCase
     public function test_one_click_opens_each_role_where_it_works(): void
     {
         $tenant = $this->demo();
-        foreach (['owner' => 'dashboard', 'manager' => '/dashboard', 'cashier' => '/pos', 'kitchen' => '/kitchen', 'driver' => '/deliveries'] as $role => $ends) {
+        foreach (['owner' => 'dashboard', 'manager' => '/dashboard', 'cashier' => '/pos', 'kitchen' => '/kitchen', 'driver' => '/deliveries', 'staff' => '/my-app'] as $role => $ends) {
             $this->post("/demo/{$role}")->assertRedirect("/{$tenant->slug}/home");
             $this->assertSame(DemoLogins::ALL[$role]['email'], Auth::guard('web')->user()->email);
             $this->followingRedirects()->get("/{$tenant->slug}/home")->assertOk();
@@ -262,6 +265,7 @@ class DemoTest extends TestCase
             foreach (DemoLogins::ALL as $login) {
                 $this->assertTrue($login['pin'] === null || password_verify($login['pin'], User::firstWhere('email', $login['email'])->pin_code));
             }
+            $this->assertTrue(Attendance::whereNotNull('approved_at')->exists() && PlannedShift::exists() && StaffTask::exists());
             $this->assertEverythingIsConnected();
             MenuItem::query()->update(['name' => 'Broken by a visitor']);
 
@@ -337,7 +341,7 @@ class DemoTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertSame('Seeding failed', $e->getMessage());
         }
-        $this->context()->runAs($demo, fn () => $this->assertSame(5, User::count()));
+        $this->context()->runAs($demo, fn () => $this->assertSame(6, User::count()));
 
         $demo->update(['is_demo' => false]);
         $this->artisan('usfms:demo')->expectsOutputToContain('real brand already uses')->assertFailed();

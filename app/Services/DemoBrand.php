@@ -8,6 +8,7 @@ use App\Tenancy\TenantContext;
 use Database\Seeders\DemoOrdersSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\DemoStorefrontSeeder;
+use Database\Seeders\DemoTeamSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class DemoBrand
                     throw new PosException('A real brand already uses the address /'.self::SLUG.', so the demo cannot be set up there.', 'demo_address');
                 }
                 $old->each(fn (Tenant $tenant) => $this->erase($tenant));
-                foreach ([DemoSeeder::class, DemoStorefrontSeeder::class, DemoOrdersSeeder::class] as $seeder) {
+                foreach ([DemoSeeder::class, DemoStorefrontSeeder::class, DemoOrdersSeeder::class, DemoTeamSeeder::class] as $seeder) {
                     app($seeder)->setContainer(app())->__invoke();
                 }
 

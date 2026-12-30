@@ -27,6 +27,7 @@ final class DemoLogins
         'cashier-manchester' => ['email' => 'manchester.cashier@burgercraft.co.uk', 'pin' => '1002'],
         'kitchen' => ['email' => 'camden.kitchen@burgercraft.co.uk', 'pin' => null],
         'driver' => ['email' => 'camden.driver@burgercraft.co.uk', 'pin' => null],
+        'staff' => ['email' => 'camden.staff@burgercraft.co.uk', 'pin' => null],
         'customer' => ['email' => 'mia@example.com', 'pin' => null],
     ];
 

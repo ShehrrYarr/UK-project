@@ -10,6 +10,7 @@ use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreCheckoutController;
 use App\Http\Controllers\StoreController;
 use App\Http\Controllers\StoreKioskController;
+use App\Http\Controllers\TeamPagesController;
 use App\Http\Controllers\TvController;
 use App\Support\DemoLogins;
 use Illuminate\Support\Facades\Route;
@@ -80,6 +81,9 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
         Route::post('uber/webhook', 'uberWebhook')->name('store.uber.webhook');
     });
 
+    // From the QR code or NFC sticker for attendance, when it is opened without the staff app.
+    Route::get('clock/{code}', [TeamPagesController::class, 'code'])->name('team.code')->where('code', '[A-Za-z0-9]{32}');
+
     // From the QR code on a kiosk.
     Route::prefix('kiosk/{code}')->controller(StoreKioskController::class)->where(['code' => '[A-Za-z0-9]{32}'])->middleware('throttle:60,1,store-kiosk')->group(function () {
         Route::get('/', 'show')->name('store.kiosk');
@@ -109,6 +113,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     Route::middleware('tenant.access')->name('tenant.')->group(function () {
         Route::get('home', [SessionController::class, 'tenantHome'])->name('home');
         Volt::route('choose-shop', 'tenant.choose-shop')->name('choose-shop');
+        Route::get('my-app', [TeamPagesController::class, 'myApp'])->name('my-app');
         Route::post('logout', [SessionController::class, 'tenantLogout'])->name('logout');
     });
 
@@ -120,7 +125,7 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
     });
 
     Route::middleware('tenant.access:super_admin')->name('tenant.')->group(function () {
-        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports', 'settings', 'promo-codes', 'loyalty', 'reviews'] as $page) {
+        foreach (['dashboard', 'shops', 'staff', 'taxes', 'suppliers', 'ingredients', 'warehouse', 'purchases', 'transfers', 'reports', 'settings', 'promo-codes', 'loyalty', 'reviews', 'attendance', 'announcements'] as $page) {
             Volt::route($page, "tenant.{$page}")->name($page);
         }
         Volt::route('purchases/{purchase}', 'tenant.purchase-form')->name('purchase')->where('purchase', 'new|[0-9]+');
@@ -137,6 +142,15 @@ Route::prefix('{tenant_slug}')->middleware('tenant')->group(function () {
             foreach (['dashboard', 'menu', 'highlights', 'modifiers', 'discounts', 'stock', 'transfers', 'orders', 'shifts', 'staff', 'settings'] as $page) {
                 Volt::route($page, "shop.{$page}")->name($page);
             }
+            foreach (['attendance', 'plan', 'tasks', 'clock-code'] as $page) {
+                Volt::route($page, "shop.team.{$page}")->name($page);
+            }
+            Volt::route('announcements', 'tenant.announcements')->name('announcements');
+            Route::controller(TeamPagesController::class)->group(function () {
+                Route::get('clock-code/print', 'poster')->name('clock-code.print');
+                Route::get('attendance/download', 'download')->name('attendance.download');
+                Route::get('tasks/photos/{run}', 'photo')->name('tasks.photo')->whereNumber('run');
+            });
             Volt::route('taxes', 'tenant.taxes')->name('taxes');
             Volt::route('online', 'shop.online')->name('online');
             Volt::route('tv', 'shop.tv')->name('tv');

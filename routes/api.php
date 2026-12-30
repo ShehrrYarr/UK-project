@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\KioskController;
 use App\Http\Controllers\Api\KitchenController;
 use App\Http\Controllers\Api\PosController;
+use App\Http\Controllers\Api\TeamController;
+use App\Http\Controllers\Api\TeamManageController;
 use App\Http\Controllers\Api\TvController;
 use Illuminate\Support\Facades\Route;
 
@@ -77,6 +79,68 @@ Route::prefix('kiosk')->group(function () {
         Route::post('customer/end', 'endSignIn');
         Route::post('staff', 'staff');
         Route::post('pause', 'pause');
+    });
+});
+
+// ---- Fryline Attendance, described in docs/TEAM-API.md ----
+Route::prefix('team')->middleware('device:team,person')->whereNumber(['id', 'user', 'run'])->group(function () {
+    Route::controller(TeamController::class)->group(function () {
+        Route::get('home', 'home');
+        Route::post('clock', 'clock');
+        Route::post('break', 'takeBreak');
+        Route::get('attendance', 'attendance');
+        Route::get('shifts', 'shifts');
+        Route::get('corrections', 'corrections');
+        Route::post('corrections', 'askForTime');
+        Route::delete('corrections/{id}', 'dropCorrection');
+        Route::get('leave', 'leave');
+        Route::post('leave', 'askForLeave');
+        Route::delete('leave/{id}', 'dropLeave');
+        Route::get('announcements', 'announcements');
+        Route::post('announcements/{id}/read', 'readAnnouncement');
+        Route::get('tasks', 'tasks');
+        Route::post('tasks/{id}/check', 'checkTask');
+        Route::post('tasks/{id}/done', 'finishTask');
+        Route::post('tasks/{id}/undo', 'undoTask');
+        Route::get('photos/{run}', 'photo');
+        Route::get('notices', 'notices');
+        Route::post('notices/read', 'readNotices');
+        Route::post('password', 'password')->middleware('throttle:10,1,team-password');
+    });
+
+    Route::prefix('manage')->controller(TeamManageController::class)->group(function () {
+        Route::get('today', 'today');
+        Route::get('people', 'people');
+        Route::get('attendance', 'attendance');
+        Route::post('attendance', 'enterAttendance');
+        Route::post('attendance/{id}', 'correctAttendance');
+        Route::post('attendance/{id}/check', 'checkAttendance');
+        Route::get('attendance/{id}/changes', 'changes');
+        Route::get('timesheet', 'timesheet');
+        Route::post('timesheet/approve', 'approveWeek');
+        Route::post('timesheet/reopen', 'reopenWeek');
+        Route::get('requests', 'requests');
+        Route::post('corrections/{id}', 'decideCorrection');
+        Route::post('leave/{id}', 'decideLeave');
+        Route::post('phones/{user}', 'decidePhone');
+        Route::delete('phones/{user}', 'forgetPhone');
+        Route::get('plan', 'plan');
+        Route::post('plan/publish', 'publishPlan');
+        Route::post('plan/copy', 'copyPlan');
+        Route::post('shifts', 'saveShift');
+        Route::post('shifts/{id}', 'saveShift');
+        Route::delete('shifts/{id}', 'deleteShift');
+        Route::get('announcements', 'announcements');
+        Route::post('announcements', 'saveAnnouncement');
+        Route::post('announcements/{id}', 'saveAnnouncement');
+        Route::delete('announcements/{id}', 'deleteAnnouncement');
+        Route::get('tasks', 'tasks');
+        Route::post('tasks', 'saveTask');
+        Route::post('tasks/{id}', 'saveTask');
+        Route::delete('tasks/{id}', 'deleteTask');
+        Route::get('site', 'site');
+        Route::post('site', 'saveSite');
+        Route::post('site/new-code', 'newCode');
     });
 });
 

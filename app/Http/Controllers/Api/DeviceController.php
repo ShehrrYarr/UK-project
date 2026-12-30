@@ -8,8 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\Shift;
 use App\Models\Shop;
+use App\Models\StaffPhone;
 use App\Models\Tenant;
 use App\Models\Till;
+use App\Models\User;
+use App\Services\Team\TeamAccess;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,9 +47,23 @@ class DeviceController extends Controller
         if (! in_array($user->role, Device::APPS[$data['app']], true)) {
             throw new PosException('Only a Shop Admin or Super Admin can set up a device.', 'no_access', 403);
         }
+        if ($data['app'] === Device::TEAM) {
+            return $this->loginToTeam($user, $data);
+        }
         [, $token] = Device::signIn($user, $data['app'], $data['device_id'], $data['device_name']);
 
         return response()->json(['token' => $token, 'brand' => ['name' => $tenant->name, 'slug' => $tenant->slug], 'user' => ['id' => $user->id, 'name' => $user->name]], 201);
+    }
+
+    /** The staff app: everybody with their own login, on their own phone. */
+    private function loginToTeam(User $user, array $data): JsonResponse
+    {
+        StaffPhone::claim($user, $data['device_id'], $data['device_name']);
+        [, $token] = Device::signIn($user, Device::TEAM, $data['device_id'], $data['device_name']);
+        $tenant = $this->context->tenant();
+
+        return response()->json(['token' => $token, 'brand' => ['name' => $tenant->name, 'slug' => $tenant->slug, 'logo' => $tenant->logoUrl()],
+            'user' => TeamController::person($user), 'manager' => app(TeamAccess::class)->isManager($user)], 201);
     }
 
     /** Frees the till for another device. */

@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * For /api/v1. The token decides the brand and the shop, so neither is ever read from the request.
  * "device:pos" is for a device that works in a shop, "device:pos,setup" for one that is choosing it.
+ * "device:team,person" is for the staff app, which belongs to a person and not to a shop.
  */
 class AuthenticateDevice
 {
@@ -50,9 +51,9 @@ class AuthenticateDevice
             throw new PosException('This app cannot do that.', 'wrong_app', 403);
         }
         if (! $device->isTrusted()) {
-            throw new PosException('The person who set up this device no longer has access. A manager has to sign in again.', 'no_access', 403);
+            throw new PosException($app === Device::TEAM ? 'Your access has ended. Ask your manager.' : 'The person who set up this device no longer has access. A manager has to sign in again.', 'no_access', 403);
         }
-        if ($stage === 'setup') {
+        if ($stage !== 'ready') {
             return;
         }
         if ($device->shop_id === null) {

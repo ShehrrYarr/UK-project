@@ -74,7 +74,7 @@ class Navigation
             ->map(fn (Shop $shop) => [$shop->name, 'ri-store-2-line', route('shop.home', ['shop' => $shop->id])])->all();
 
         if (! $isOwner) {
-            return ['My shops' => $shops];
+            return $user->role === UserRole::Staff ? [] : ['My shops' => $shops];
         }
 
         return [
@@ -94,6 +94,10 @@ class Navigation
                 ['Loyalty points', 'ri-vip-crown-line', route('tenant.loyalty')],
                 ['Reviews', 'ri-star-line', route('tenant.reviews')],
             ]] : [],
+            'Team' => [
+                ['Attendance', 'ri-time-line', route('tenant.attendance')],
+                ['Announcements', 'ri-megaphone-line', route('tenant.announcements')],
+            ],
             'Business' => [
                 ['Shops', 'ri-store-2-line', route('tenant.shops')],
                 ['Staff', 'ri-team-line', route('tenant.staff')],
@@ -108,6 +112,9 @@ class Navigation
     private function shopItems(Shop $shop, User $user, bool $isOwner): array
     {
         $to = fn (string $name) => route("shop.{$name}", ['shop' => $shop->id]);
+        if ($user->role === UserRole::Staff) {
+            return [];
+        }
         if ($user->role === UserRole::Driver) {
             return ['Service' => [['Deliveries', 'ri-e-bike-2-line', $to('deliveries')]]];
         }
@@ -137,6 +144,13 @@ class Navigation
                 'Stock' => [
                     ['Shop stock', 'ri-archive-line', $to('stock')],
                     ['Transfers', 'ri-truck-line', $to('transfers')],
+                ],
+                'Team' => [
+                    ['Attendance', 'ri-time-line', $to('attendance')],
+                    ['Weekly plan', 'ri-calendar-schedule-line', $to('plan')],
+                    ['Tasks', 'ri-checkbox-multiple-line', $to('tasks')],
+                    ['Announcements', 'ri-megaphone-line', $to('announcements')],
+                    ['Clock-in code', 'ri-qr-code-line', $to('clock-code')],
                 ],
                 'Set up' => [
                     ...($this->context->tenant()->hasOnlineOrdering() ? [['Online ordering', 'ri-global-line', $to('online')]] : []),

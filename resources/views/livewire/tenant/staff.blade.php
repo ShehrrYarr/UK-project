@@ -111,7 +111,7 @@ new #[Title('Staff')] class extends Component
     /** @return array<string, string> */
     private function roles(): array
     {
-        return collect([UserRole::SuperAdmin, UserRole::ShopAdmin, UserRole::Cashier, UserRole::Kitchen, UserRole::Driver])
+        return collect([UserRole::SuperAdmin, UserRole::ShopAdmin, UserRole::Cashier, UserRole::Kitchen, UserRole::Driver, UserRole::Staff])
             ->mapWithKeys(fn (UserRole $role) => [$role->value => $role->label()])->all();
     }
 }; ?>
@@ -146,7 +146,8 @@ new #[Title('Staff')] class extends Component
         <div class="row">
             <x-ui.input col="col-md-6 mb-4" label="Name" model="form.name" required />
             <x-ui.input col="col-md-6 mb-4" label="Email" model="form.email" type="email" required />
-            <x-ui.select col="col-md-6 mb-4" label="Role" model="form.role" :options="$roles" live required />
+            <x-ui.select col="col-md-6 mb-4" label="Role" model="form.role" :options="$roles" live required
+                :hint="$form['role'] === 'staff' ? 'For people who use no till or kitchen screen. They only use the attendance app.' : null" />
             <x-ui.input col="col-md-6 mb-4" label="Till PIN" model="form.pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"
                 :hint="$editing ? 'Leave empty to keep the current PIN.' : '4 to 6 digits, different for everyone at a branch. Needed by cashiers and Shop Admins.'" />
             @if ($form['role'] !== 'super_admin')

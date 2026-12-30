@@ -70,6 +70,10 @@ class SessionController extends Controller
             return redirect()->route('tenant.dashboard');
         }
 
+        // Nothing on the website is for them.
+        if ($user->role === UserRole::Staff) {
+            return redirect()->route('tenant.my-app');
+        }
         $shops = $user->accessibleShops();
 
         return $shops->count() === 1
@@ -86,6 +90,7 @@ class SessionController extends Controller
             UserRole::Cashier => 'shop.pos',
             UserRole::Kitchen => 'shop.kitchen',
             UserRole::Driver => 'shop.deliveries',
+            UserRole::Staff => 'tenant.my-app',
             default => 'shop.dashboard',
         }, ['shop' => $shop->id]);
     }

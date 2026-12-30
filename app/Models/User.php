@@ -29,6 +29,9 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::updating(DemoLogins::protect(...));
+        // A new password signs the staff app out, except on the phone where it was changed.
+        static::updated(fn (self $user) => $user->wasChanged('password') && $user->tenant_id
+            ? Device::endTeamSignIns($user->id, except: request()->attributes->get('device')?->uuid) : null);
     }
 
     protected function casts(): array

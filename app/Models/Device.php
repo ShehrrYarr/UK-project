@@ -16,7 +16,11 @@ class Device extends TenantModel
         'pos' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
         'kitchen' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
         'kiosk' => [UserRole::SuperAdmin, UserRole::ShopAdmin],
+        self::TEAM => [UserRole::SuperAdmin, UserRole::ShopAdmin, UserRole::Cashier, UserRole::Kitchen, UserRole::Driver, UserRole::Staff],
     ];
+
+    /** The staff app. It belongs to a person and not to a shop, so it needs no setting up. */
+    public const TEAM = 'team';
 
     /** Not in the list above, because a TV is connected with a code (TvPairing) and never with a password. */
     public const TV = 'tv';
@@ -71,12 +75,18 @@ class Device extends TenantModel
         self::signedIn()->where('uuid', $uuid)->update(['revoked_at' => now()]);
     }
 
+    /** For a new password, another phone or a lost one. */
+    public static function endTeamSignIns(int $userId, ?string $except = null): void
+    {
+        self::signedIn()->where('app', self::TEAM)->where('user_id', $userId)->when($except, fn (Builder $query) => $query->where('uuid', '!=', $except))->update(['revoked_at' => now()]);
+    }
+
     /** The token alone decides the brand, so it is looked up before a brand is known. */
     public static function findByToken(string $token): ?self
     {
         return app(TenantContext::class)->withoutTenant(fn () => self::signedIn()->with(['tenant', 'shop', 'user'])
             ->where('token_hash', hash('sha256', $token))
-            ->where(fn (Builder $query) => $query->whereNotNull('shop_id')->orWhere('created_at', '>', now()->subMinutes(self::SETUP_MINUTES)))
+            ->where(fn (Builder $query) => $query->whereNotNull('shop_id')->orWhere('app', self::TEAM)->orWhere('created_at', '>', now()->subMinutes(self::SETUP_MINUTES)))
             ->first());
     }
 

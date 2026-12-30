@@ -80,12 +80,12 @@ There is no clocking in without a connection. The app says so and saves nothing.
   "breaks": [ { "id": 3, "start": "...", "end": null } ], "on_break": true,
   "worked_minutes": 18, "break_minutes": 5,
   "shift": { "id": 40, "start": "...", "end": "..." }, "late_minutes": 0, "left_early_minutes": 0,
-  "state": "working", "flags": [ ], "note": null, "reject_reason": null, "changed": false, "can_decide": false }
+  "state": "working", "needs_check": false, "flags": [ ], "labels": [ ], "note": null, "reject_reason": null, "changed": false, "can_decide": false }
 ```
 
 - `state`: `working`, `on_break`, `to_check`, `recorded`, `approved` or `rejected`. Rejected hours count as nothing.
-- `flags`: `outside`, `no_location`, `fake_location`, `shared_phone` (another person clocked in with this phone that day), `other_phone`, `auto_closed` (never clocked out). `labels` has one short sentence for each. Someone at work can have flags too; `to_check` comes after they leave, or a manager can check it before.
-- `in_distance` and `out_distance` are metres from the branch, `null` when unknown.
+- `flags`: `outside`, `no_location`, `fake_location`, `shared_phone` (another person clocked in with this phone that day), `other_phone`, `auto_closed` (never clocked out). `labels` has one short sentence for each. Someone at work can have flags too, then `needs_check` is `true` while `state` is still `working`; `to_check` comes after they leave, unless a manager checked it before. `flags` stay on the record after it was checked, so show them as open only when `needs_check` is `true`.
+- `in_distance` and `out_distance` are metres from the branch, `null` when unknown. A branch without any position gives no flags; managers see `latitude: null` in `manage/site`.
 - `worked_minutes` is without breaks and goes on while somebody works. Count the seconds on the phone from `clock_in`, the breaks and `now`.
 - `method` can also be `manual` (entered by a manager) or `auto`.
 - After 14 hours the server clocks a person out, with the flag `auto_closed`.
@@ -97,7 +97,7 @@ There is no clocking in without a connection. The app says so and saves nothing.
 | Request | |
 |---|---|
 | `GET attendance?from=&to=` | `days`: newest first, each with `date`, `worked_minutes`, `break_minutes` and `entries`; and `total` with `worked_minutes`, `planned_minutes`, `approved_minutes`. At most 62 days |
-| `GET shifts?from=&to=` | Published shifts: `id`, `shop`, `date`, `start`, `end`, `minutes`, `note`, `status` (`coming`, `working`, `late`, `done`, `absent`) |
+| `GET shifts?from=&to=` | Published shifts: `id`, `shop`, `date`, `start`, `end`, `minutes`, `note`, `status` (`coming`, `working`, `late`, `done`, `absent`, `leave`) |
 | `GET corrections` | Own requests, newest first |
 | `POST corrections` | `attendance_id` (or `shop_id` when the whole day is missing), `clock_in`, `clock_out`, `break_minutes`, `reason` |
 | `DELETE corrections/{id}` | Takes back a request nobody decided yet |
@@ -107,7 +107,7 @@ There is no clocking in without a connection. The app says so and saves nothing.
 
 A correction: `id`, `user`, `shop`, `attendance_id`, `before` (`clock_in`, `clock_out`, `break_minutes`, or `null`), `clock_in`, `clock_out`, `break_minutes`, `reason`, `state` (`waiting`, `approved`, `rejected`), `answer`, `decided_by`, `created_at`, `can_decide`. Leave: `id`, `user`, `type`, `type_label`, `from`, `to`, `days`, `note`, `state`, `answer`, `decided_by`, `created_at`, `can_decide`.
 
-Refusals are `409` with `already_waiting`, `overlaps`, `approved` (those hours are closed) or `decided`.
+Refusals are `409` with `already_waiting`, `overlaps`, `approved` (those hours are closed), `already_in` (still at work, so clock out first) or `decided`. Impossible times are `422` with `in_future`, `wrong_times`, `too_long` (24 hours) or `wrong_break`. All have a `message` to show. The same goes for the managers' requests below.
 
 ## Announcements, tasks and notices
 
@@ -117,12 +117,12 @@ Refusals are `409` with `already_waiting`, `overlaps`, `approved` (those hours a
 | `POST announcements/{id}/read` | |
 | `GET tasks?date=` | Tasks for that day (today, or up to 7 days back) |
 | `POST tasks/{id}/check` | `date`, `checked`: the ids of all ticked lines. Saves a checklist that is not finished |
-| `POST tasks/{id}/done` | `multipart/form-data`: `date`, `checked[]`, `note`, `photo` (JPEG or PNG, at most 8 MB; the app should make it smaller, 1600 px is plenty) |
+| `POST tasks/{id}/done` | `multipart/form-data`: `date`, `checked[]`, `note`, `photo` (JPEG or PNG, at most 3 MB). **The server cannot make pictures smaller**, so the app must: at most 1600 px and JPEG, usually 200 to 400 KB, without the location that cameras write into pictures |
 | `POST tasks/{id}/undo` | `date`. Only one's own, on the same day |
 | `GET notices` | The 50 newest: `id`, `type`, `title`, `body`, `target`, `created_at`, `read` |
 | `POST notices/read` | `ids`, or nothing for all |
 
-A task: `id`, `title`, `details`, `shop`, `for` (`branch` or `people`), `date`, `due` (time or `null`), `overdue`, `needs_photo`, `lines` (`id`, `text`, `checked`), `done`, `done_by`, `done_at`, `note`, `photo` (an address that needs the token, or `null`). A branch task is done once for everybody; a task for people is done by each of them. Refusals: `409 already_done`, `422 lines_open`, `422 photo_needed`, `409 too_late`.
+A task: `id`, `title`, `details`, `shop`, `for` (`branch` or `people`), `date`, `due` (time or `null`), `overdue`, `needs_photo`, `lines` (`id`, `text`, `checked`), `done`, `done_by`, `done_at`, `note`, `photo` (an address that needs the token, or `null`). A branch task is done once for everybody; a task for people is done by each of them. Refusals: `409 already_done`, `422 lines_open`, `422 photo_needed`, `409 too_late`. A task can be ticked off until the end of the day after it, for night shifts. A new photo has to be sent again after `undo`.
 
 `target` says where a notice leads: `{ "screen": "attendance" | "shifts" | "corrections" | "leave" | "announcement" | "task" | "check" | "requests", "id": 12, "date": "2026-12-31" }`. New notices are seen when the app is opened; there are no push messages. The phone itself should remind people of a planned shift and of clocking out.
 
@@ -136,17 +136,17 @@ Every address below starts with `manage/`. A Shop Admin works with their own bra
 |---|---|
 | `GET manage/today` | `shop_id` or nothing for all one may see. `shops`: each with `working`, `on_break`, `late`, `absent`, `coming`, `to_check`, `requests`. With `shop_id` also `people`: `user`, `status` (`working`, `on_break`, `late`, `absent`, `coming`, `finished`, `leave`), `attendance`, `shift` |
 | `GET manage/people` | `shop_id`. `id`, `name`, `role`, `role_label`, `phone` (`name`, `since`, or `null`), `waiting_phone` |
-| `GET manage/attendance` | `shop_id`, `from`, `to`, `user_id`, `only` (`to_check`). At most 62 days |
+| `GET manage/attendance` | `shop_id`, `from`, `to`, `user_id`, `only` (`to_check`; without dates it finds those of all weeks). A list of attendances, oldest first. At most 62 days |
 | `POST manage/attendance` | A forgotten day: `shop_id`, `user_id`, `clock_in`, `clock_out`, `break_minutes`, `reason` |
-| `POST manage/attendance/{id}` | Corrects one: `clock_in`, `clock_out`, `break_minutes`, `reason`. Settles its flags |
+| `POST manage/attendance/{id}` | Corrects one: `clock_in`, `clock_out` (may be left out while they are still at work), `break_minutes`, `reason`. Settles its flags |
 | `POST manage/attendance/{id}/check` | `accept` (true or false), `reason` (needed for false). One that is `auto_closed` must be corrected instead: `422 time_needed` |
-| `GET manage/attendance/{id}/changes` | Who changed what, when and why |
-| `GET manage/timesheet` | `shop_id`, `week`. `days`, `people`: `user`, `days` (`date`, `worked_minutes`), `worked_minutes`, `planned_minutes`, `break_minutes`, `late`, `absent`, `to_check`, `state` (`open`, `to_check`, `approved`), `can_decide`; and `total` |
+| `GET manage/attendance/{id}/changes` | `action`, `label`, `by` (`null`: the system), `at`, `before`, `after` (`clock_in`, `clock_out`, `break_minutes`), `reason` |
+| `GET manage/timesheet` | `shop_id`, `week`. `days`, `people`: `user`, `days` (`date`, `worked_minutes`, `leave`), `worked_minutes`, `planned_minutes`, `break_minutes`, `late`, `absent`, `to_check`, `state` (`open`, `to_check`, `approved`), `can_decide`; and `total` |
 | `POST manage/timesheet/approve` | `shop_id`, `week`, `user_ids` (or nothing for everybody). Leaves out people with something to check or still at work, and names them in `skipped` |
 | `POST manage/timesheet/reopen` | `shop_id`, `week`, `user_id` |
-| `GET manage/requests` | `shop_id` or nothing. `corrections`, `leave`, `phones`, only those still waiting |
+| `GET manage/requests` | `shop_id` or nothing. `corrections`, `leave`, `phones` (`user`, `name`, `since`, `replaces`, `can_decide`), only those still waiting |
 | `POST manage/corrections/{id}` | `approve`, `answer` |
-| `POST manage/leave/{id}` | `approve`, `answer` |
+| `POST manage/leave/{id}` | `approve`, `answer`. `approve: false` also calls off leave that was approved |
 | `POST manage/phones/{user}` | `approve`: true makes the waiting phone theirs, false refuses it |
 | `DELETE manage/phones/{user}` | Removes the phone and signs it out. The next one they sign in on becomes theirs |
 | `GET manage/plan` | `shop_id`, `week`. `days`, `people` (with `leave`: dates), `shifts` (with `user_id`, `published`), `unpublished` |
@@ -158,13 +158,13 @@ Every address below starts with `manage/`. A Shop Admin works with their own bra
 | `GET manage/announcements?page=` | Those one may change, with `readers` and `audience` |
 | `POST manage/announcements` | `shop_id` or `null` for all branches (Super Admin only), `title`, `body` |
 | `POST manage/announcements/{id}`, `DELETE ...` | |
-| `GET manage/tasks` | `shop_id`, `date`. Each task with `runs`: `user`, `done_at`, `checked`, `note`, `photo` |
+| `GET manage/tasks` | `shop_id`, `date`. As above, and `lines` without `checked`, `people`, `repeat`, `weekdays`, `starts_on`, `ends_on`, `deleted`, `done_count`, `expected` and `runs`: `id`, `user`, `done_at`, `checked`, `note`, `photo` |
 | `POST manage/tasks` | `shop_id`, `title`, `details`, `lines` (texts), `for`, `user_ids`, `repeat` (`once`, `daily`, `weekdays`), `weekdays` (1 Monday to 7), `starts_on`, `ends_on`, `due`, `needs_photo` |
 | `POST manage/tasks/{id}`, `DELETE ...` | A deleted task stays in the past days |
 | `GET manage/site` | `shop_id`. `code`, `url` (for the QR code and the NFC sticker), `qr` (an SVG), `latitude`, `longitude`, `from_address`, `radius`, `late_after` |
 | `POST manage/site` | `latitude`, `longitude`, `radius` (50 to 1000 metres), `late_after` (0 to 60 minutes) |
 | `POST manage/site/new-code` | The old QR code and stickers stop working at once |
 
-Refusals for shifts are `409` with `overlaps`, `on_leave` or `works_elsewhere`, for changes to approved hours `409 approved`.
+Saving a shift that employees already see tells them about it. Refusals for shifts are `409` with `overlaps`, `on_leave` or `works_elsewhere`, and `422` with `too_long` (16 hours) or `other_branch` (does not work there), for changes to approved hours `409 approved`.
 
 `from_address` is `true` while the branch's position only comes from its postcode. Then the app should offer "Use my position" to a manager who stands in the shop.

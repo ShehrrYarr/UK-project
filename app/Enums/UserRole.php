@@ -10,11 +10,12 @@ enum UserRole: string
     case Cashier = 'cashier';
     case Kitchen = 'kitchen';
     case Driver = 'driver';
+    case Staff = 'staff'; // only marks attendance in the staff app
 
     /** Roles limited to the shops they are assigned to. */
     public function isShopLevel(): bool
     {
-        return in_array($this, [self::ShopAdmin, self::Cashier, self::Kitchen, self::Driver], true);
+        return in_array($this, [self::ShopAdmin, self::Cashier, self::Kitchen, self::Driver, self::Staff], true);
     }
 
     public function label(): string
@@ -26,6 +27,7 @@ enum UserRole: string
             self::Cashier => 'Cashier',
             self::Kitchen => 'Kitchen',
             self::Driver => 'Driver',
+            self::Staff => 'Staff',
         };
     }
 }

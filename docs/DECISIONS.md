@@ -501,3 +501,29 @@ How it works:
 - **Wrong PINs are counted for the device**: five in a row stop it for a minute, and for 15 minutes from the third time in an hour. A browser that is not one of the shop's tills counts for its login, so making up a device does not help.
 - **The refund's name is on the receipt, the X and Z report and the website's Orders page.**
 - `online_orders.placed_with` says website or app. Orders from before do not know.
+
+## Fryline Attendance, the staff app (Phase 32)
+
+Agreed with the owner on 31 December 2026. The app is its own project; [TEAM-API.md](TEAM-API.md) describes its connection.
+
+| Area | Decision |
+|---|---|
+| Who | One app for employees, Shop Admins and Super Admins. The login decides the branch and what the app shows. Every brand has it |
+| New role | "Staff", for people who use no till and no kitchen screen. The Super Admin does not clock in |
+| How | On one's own phone at the branch: tap an NFC sticker or scan the printed QR code. Both hold the same address |
+| Location | Checked when clocking in and out, never in between. Outside or unknown: the time counts, but a manager has to check it |
+| Two branches | The code says where somebody is. Hours are kept per branch |
+| One phone each | The first phone is theirs. A manager allows another one. Two people on one phone on the same day have to be checked |
+| No internet | No clocking in. The time always comes from the server |
+| Breaks | Start and end button without scanning. Unpaid |
+| Forgotten or wrong | The employee asks, the branch's admin decides. Admins can correct times themselves. Every change is kept with the old time, who and why |
+| Never clocked out | Closed after 14 hours, and the admin enters the real time |
+| Weekly plan | Admins plan shifts per person. Late, left early and absent come from it |
+| Hours | Approved per week, download for Excel. No wages in the system |
+| Leave | Requests for holiday, sick and other, without counting remaining days |
+| Also in version 1 | Announcements for one or all branches, and tasks with a checklist: for people or the whole branch, once, daily or on weekdays, with a photo if the admin wants one. Photos are deleted after 90 days |
+| Notices | Inside the app, plus reminders by the phone itself. No push messages |
+| Shop Admin | Everything for their own branches. Only a Super Admin decides about a Shop Admin's own times |
+| Website | Managers can do the same there, and print the QR code |
+| Phones | Android only |
+| Look and name | In the style of Connecteam, without its logo, name or pictures, in Fryline blue. "Fryline Attendance" until the brand's address is entered; then the brand's name and logo inside the app. The name under the icon cannot change after installing |

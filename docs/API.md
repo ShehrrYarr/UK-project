@@ -1,6 +1,6 @@
 # API for the apps
 
-Version 1, for **Fryline POS**, **Fryline Kitchen**, **Fryline TV Menu** and the **customer app** of a brand. The customer app has its own sign-in and its own addresses, see [Customer app](#customer-app). A kiosk app will use the staff sign-in and add its own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
+Version 1, for **Fryline POS**, **Fryline Kitchen**, **Fryline TV Menu** and the **customer app** of a brand. The customer app has its own sign-in and its own addresses, see [Customer app](#customer-app). **Fryline Attendance**, the staff app, is described in [TEAM-API.md](TEAM-API.md). A kiosk app will use the staff sign-in and add its own routes. All addresses start with `/api/v1` on the platform's address, for example `https://your-platform.co.uk/api/v1/login`. They also work on a brand's own domain.
 
 - Send and accept JSON. Send `Accept: application/json`.
 - After signing in, send `Authorization: Bearer <token>` and `X-App-Version: 1.0.0` with every request.

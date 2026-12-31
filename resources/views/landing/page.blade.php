@@ -19,8 +19,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $name }} | Till, kitchen and online ordering for UK fast food shops</title>
-    <meta name="description" content="{{ $name }} is a till, a kitchen screen, an ordering website and stock control in one system for UK fast food shops. Try the demo with one click.">
+    <title>{{ $name }} | Till, kitchen, online ordering and staff attendance for UK fast food shops</title>
+    <meta name="description" content="{{ $name }} is a till, a kitchen screen, an ordering website, stock control and staff attendance in one system for UK fast food shops. Try the demo with one click.">
     <meta property="og:title" content="{{ $name }}: till, kitchen and online orders in one system">
     <meta property="og:image" content="{{ $img('till.webp') }}">
     <meta name="theme-color" content="#0d5640">
@@ -36,6 +36,7 @@
     <nav aria-label="Main">
         <a href="#service">How it works</a>
         <a href="#websites">Your website</a>
+        <a href="#team">Your team</a>
         <a href="#office">Head office</a>
         <a href="#guide">Demo guide</a>
     </nav>
@@ -113,6 +114,37 @@
                 <li><img src="{{ asset("assets/images/store/templates/{$key}.jpg") }}" width="560" height="400" loading="lazy" alt="Front page in the {{ $template['name'] }} style"><b>{{ $template['name'] }}</b><span>{{ $template['about'] }}</span></li>
             @endforeach
         </ul>
+    </div></section>
+
+    <section class="band" id="team"><div class="wrap">
+        <div class="band-head">
+            <h2>Your team clocks in on their own phone</h2>
+            <p class="lead">Staff scan the QR code by the door or tap an NFC sticker. The app knows who they are and which branch they are at, so there is no clocking machine to buy.</p>
+        </div>
+        <div class="row">
+            <div class="words">
+                <h3>Shifts, hours and tasks in one app</h3>
+                <p>Fryline Attendance is an Android app for your whole team. Staff see their next shift, start a break, ask for time off and tick off jobs like cleaning the fryers.</p>
+                <p>Managers use the same app with their own login. They see who is in, who is late and what needs an answer.</p>
+            </div>
+            <div class="pair">
+                <div class="phone"><img src="{{ $img('team-home.webp') }}" width="780" height="1726" loading="lazy" alt="The attendance app during a shift, with the time worked and buttons for a break and clocking out"></div>
+                <div class="phone"><img src="{{ $img('team-shifts.webp') }}" width="780" height="1726" loading="lazy" alt="The app's list of shifts for the week, with the days already worked marked as done"></div>
+            </div>
+        </div>
+        <div class="row flip">
+            <div class="words">
+                <h3>Plan the week, then approve the hours</h3>
+                <p>Copy last week, change what is different and publish it. Staff see their shifts at once, and you see who came late, left early or did not come.</p>
+                <p>At the end of the week, approve the hours and download them for Excel or your payroll program.</p>
+            </div>
+            <div class="swipe" tabindex="0" role="group" aria-label="Picture of the weekly plan"><div class="screen"><img src="{{ $img('plan.webp') }}" width="1689" height="864" loading="lazy" alt="The weekly plan, with the shifts of five people from Monday to Sunday and their hours"></div></div>
+        </div>
+        <dl class="facts">
+            <div><dt>Only at the branch</dt><dd>The app checks the phone's location. A time from anywhere else waits for a manager to accept or reject it.</dd></div>
+            <div><dt>One phone for each person</dt><dd>A new phone needs a manager's yes. If two people clock in on one phone, a manager is asked to check it.</dd></div>
+            <div><dt>Forgotten times get fixed</dt><dd>Staff send the right time with a reason, and a manager decides. Every change shows who made it and when.</dd></div>
+        </dl>
     </div></section>
 
     <section class="band mist" id="office"><div class="wrap">
@@ -262,6 +294,11 @@
                         <x-landing.open role="owner" label="Open as Super Admin" />
                     </div></li>
                     <li><div>
+                        <h3>Plan a shift</h3>
+                        <p>As the Camden Shop Admin, open <b>Weekly plan</b> and press New shift. Choose Priya and a time, save it, then press Publish this week. <b>Attendance</b> shows who should be in today.</p>
+                        <x-landing.open role="manager" label="Open as Shop Admin" />
+                    </div></li>
+                    <li><div>
                         <h3>See what a burger costs</h3>
                         <p>As the Camden Shop Admin, open <b>Menu items</b> and edit a burger. The recipe shows its food cost and allergens. <b>Shop stock</b> shows what your orders have used.</p>
                         <x-landing.open role="manager" label="Open as Shop Admin" />
@@ -275,11 +312,12 @@
 <footer><div class="wrap">
     <div>
         <a class="brand" href="{{ url('/') }}"><img src="{{ $img('mark.svg') }}" alt="" width="34" height="34">{{ $name }}</a>
-        <p>Till, kitchen, website and stock for UK fast food shops. This page uses cookies only to keep you logged in to the demo.</p>
+        <p>Till, kitchen, website, stock and staff attendance for UK fast food shops. This page uses cookies only to keep you logged in to the demo.</p>
     </div>
     <nav aria-label="Footer">
         <a href="#service">How it works</a>
         <a href="#websites">Your website</a>
+        <a href="#team">Your team</a>
         <a href="#office">Head office</a>
         <a href="#demo">Demo logins</a>
         @if ($demo) <a href="#guide">Demo guide</a> @endif

@@ -95,6 +95,11 @@ class DemoTest extends TestCase
         foreach (DemoLogins::ALL as $role => $login) {
             $page->assertSee(str_replace('@', '<wbr>@', $login['email']), false)->assertSee(route('demo.login', ['role' => $role]));
         }
+        $page->assertSee('id="team"', false)->assertSee('NFC sticker')->assertSee('Plan a shift');
+        preg_match_all('~assets/images/landing/([\w-]+\.\w+)~', $page->getContent(), $pictures);
+        foreach (array_unique($pictures[1]) as $picture) {
+            $this->assertFileExists(public_path("assets/images/landing/{$picture}"));
+        }
         $page->assertDontSee('god@example.com')->assertDontSee('/god')->assertDontSee('GOD');
 
         config(['services.whatsapp.number' => null]);

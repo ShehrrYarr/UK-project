@@ -65,6 +65,12 @@ a { color: inherit; }
 .pair { display: flex; justify-content: center; align-items: flex-start; gap: clamp(1rem, 4vw, 3.5rem); background: var(--tile) url(../../images/landing/tiles.svg) center; padding: clamp(1.5rem, 4vw, 3rem) 1.25rem 0; border-radius: 12px; overflow: hidden; height: clamp(340px, 42vw, 500px); }
 .pair .phone { width: min(46%, 270px); }
 .pair .phone + .phone { margin-top: 3rem; }
+.pair .kiosk { width: min(46%, 300px); border-radius: 18px; }
+.pair .kiosk img { border-radius: 10px; }
+
+.screens { display: grid; gap: 1.5rem; }
+.screens .screen + .screen { width: 62%; justify-self: end; margin-top: -2.3rem; }
+.templates + .row { margin-top: var(--gap); }
 
 .chips { background: var(--chip); }
 .chips .row { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
@@ -122,9 +128,11 @@ footer p { color: #c4d8cf; max-width: 26rem; margin-top: .5rem; font-size: 1rem;
 .whatsapp:hover, .whatsapp:focus-visible { animation-play-state: paused; }
 @keyframes buzz { 0%, 26%, 100% { transform: none; } 3%, 9%, 15%, 21% { transform: translateX(-2px) rotate(-11deg); } 6%, 12%, 18%, 24% { transform: translateX(2px) rotate(11deg); } }
 
-@media (max-width: 1000px) {
+@media (max-width: 1120px) {
   .top nav { display: none; }
   .top .btn { margin-left: auto; }
+}
+@media (max-width: 1000px) {
   .hero-text, .row, .row.flip, .chips .row, .guide { grid-template-columns: minmax(0, 1fr); }
   .row.flip .words { order: 0; }
   .guide > div { position: static; }
@@ -148,6 +156,7 @@ footer p { color: #c4d8cf; max-width: 26rem; margin-top: .5rem; font-size: 1rem;
   .actions .btn, .logins .btn, .quote .btn { width: 100%; }
   .facts, .notes { grid-template-columns: minmax(0, 1fr); }
   .band .screen { padding: 6px; border-radius: 10px; }
+  .screens .screen + .screen { width: 80%; margin-top: -2rem; }
   .swipe { overflow-x: auto; margin-inline: -1.25rem; padding: 0 1.25rem 1rem; }
   .swipe .screen { width: 620px; }
   .steps > li { grid-template-columns: minmax(0, 1fr); gap: .5rem; }

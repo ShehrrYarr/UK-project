@@ -171,6 +171,7 @@ Agreed with the owner on 27 December 2026.
 
 - The product is called **Fryline** on the front page and in GOD Mode (`APP_NAME`). The name was not checked for trademarks or domains.
 - The page at `/` is for restaurant owners and for people the owner demonstrates to: what the system does first, then the demo logins and a step-by-step guide. It has its own design, built around real pictures of the screens.
+- Since 31 December 2026 the pictures of the till, kiosk, TV menu, customer app and staff app are of the real apps, not of the web pages, as the owner asked. The page only promises what has been tried: kiosk customers pay at the counter until the card readers are released, and only Android is named.
 - Every demo login opens with one click, and its email, password and till PIN are shown. The GOD Mode login is not on the page and cannot be opened this way.
 - No prices. Visitors ask on WhatsApp, through a shaking button at the bottom right with a message already written. The number is in `.env` (`WHATSAPP_NUMBER`), not in the code.
 - The owner resets the demo by hand: "Reset demo" on the Tenants page, or `php artisan usfms:demo`. If a reset fails, the old demo stays as it was.
